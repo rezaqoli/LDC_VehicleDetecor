@@ -1,3 +1,4 @@
+/** Public interface and data declarations for Config. */
 // ============================================================
 // Config.h  —  Hardware pins, constants, and shared data structures
 // ============================================================

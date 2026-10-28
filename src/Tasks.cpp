@@ -32,6 +32,7 @@ static EventResult *allocEventSlot()
   return nullptr;
 }
 
+/** @brief Implements the retain event slot operation. */
 static void retainEventSlot(EventResult *slot)
 {
   if (slot && slot >= eventPool && slot < eventPool + EVENT_POOL_SIZE)
@@ -42,6 +43,7 @@ static void retainEventSlot(EventResult *slot)
   }
 }
 
+/** @brief Implements the release event slot operation. */
 void releaseEventSlot(EventResult *slot)
 {
   if (slot && freeEventQueue)
@@ -65,6 +67,7 @@ void releaseEventSlot(EventResult *slot)
   }
 }
 
+/** @brief Implements the on recalibrate operation. */
 static void onRecalibrate(const char *id)
 {
   char msg[64];
@@ -99,6 +102,7 @@ void taskSensorReading(void *)
   }
 }
 
+/** @brief Implements the led blink operation. */
 void ledBlink(u8_t pin, uint32_t interval_ms)
 {
   static uint32_t last_toggle_ms[8] = {0,0,0,0,0,0,0,0};

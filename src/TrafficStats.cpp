@@ -33,6 +33,7 @@ static void trafficStatsResetUnlocked()
     g_traffic_stats.window_start_us = esp_timer_get_time();
 }
 
+/** @brief Implements the traffic stats init operation. */
 void trafficStatsInit()
 {
     if (!statsMutex)
@@ -45,6 +46,7 @@ void trafficStatsInit()
     }
 }
 
+/** @brief Implements the traffic stats reset operation. */
 void trafficStatsReset()
 {
     if (!statsMutex)
@@ -111,6 +113,7 @@ void trafficStatsRecordVehicle(int cls, float speed_kmh)
     }
 }
 
+/** @brief Implements the traffic stats record speed violation operation. */
 void trafficStatsRecordSpeedViolation(int cls, float speed_kmh)
 {
     if (!statsMutex || !g_traffic_rules.enable_speed_violation)
@@ -127,6 +130,7 @@ void trafficStatsRecordSpeedViolation(int cls, float speed_kmh)
     }
 }
 
+/** @brief Implements the traffic stats record distance violation operation. */
 void trafficStatsRecordDistanceViolation(int cls)
 {
     if (!statsMutex || !g_traffic_rules.enable_distance_violation)
@@ -143,6 +147,7 @@ void trafficStatsRecordDistanceViolation(int cls)
     }
 }
 
+/** @brief Implements the traffic stats record lane violation operation. */
 void trafficStatsRecordLaneViolation(int cls)
 {
     if (!statsMutex || !g_traffic_rules.enable_lane_violation)

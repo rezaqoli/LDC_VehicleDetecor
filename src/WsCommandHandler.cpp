@@ -60,6 +60,7 @@ static int parsePipeFloats(const String &s, float *out, int max)
   return cnt;
 }
 
+/** @brief Implements the process system command operation. */
 void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
 {
   if (cmd.startsWith("OTA_UPDATE|"))
@@ -121,6 +122,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     else
       reply.send(num, "OTA_ERROR|invalid_request_or_task_start_failed");
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("CALIBRATE_CHANNEL|"))
   {
     float p[2] = {};
@@ -142,6 +144,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       Serial.printf("[CAL] Channel calibration started: %s\n", det[s][ch].id());
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("CALIBRATE"))
   {
     for (int s = 0; s < 2; s++)
@@ -149,6 +152,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
         det[s][ch].startCalibration();
     reply.send(num, "CALIBRATION_STARTED");
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("CONFIG|"))
   {
     float p[6] = {};
@@ -190,6 +194,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       PersistentConfig::saveLoopConfig(0, loopCfg[0]);
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("CONFIG_SET|"))
   {
     float p[7] = {};
@@ -220,6 +225,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       PersistentConfig::saveLoopConfig(idx, loopCfg[idx]);
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_LC|"))
   {
     float p[4] = {};
@@ -247,6 +253,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       }
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_THRESHOLD|"))
   {
     int first = cmd.indexOf('|', 14);
@@ -262,8 +269,10 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
         DetectorConfig cfg = det[s][ch].getConfig();
         if (param == "enter")
           cfg.enter_thresh = val;
+/** @brief Implements the if operation. */
         else if (param == "exit_ratio")
           cfg.exit_ratio = val;
+/** @brief Implements the if operation. */
         else if (param == "hysteresis")
           cfg.exit_hysteresis_cnt = (uint32_t)val;
         det[s][ch].setConfig(cfg);
@@ -272,6 +281,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     reply.send(num, "THRESHOLD_ACK");
     PersistentConfig::saveDetectorConfigs();
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_EVENT_RANGE|"))
   {
     float p[2];
@@ -296,6 +306,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       PersistentConfig::saveDetectorConfigs();
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_CLASSIFY|"))
   {
     float p[27] = {};
@@ -346,6 +357,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       PersistentConfig::saveDetectorConfigs();
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_DETECTOR|"))
   {
     float p[5] = {};
@@ -373,6 +385,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       PersistentConfig::saveDetectorConfigs();
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_AUTO_THRESH|"))
   {
     float p[3] = {};
@@ -403,6 +416,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       PersistentConfig::saveDetectorConfigs();
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_ENTRY_MODE|"))
   {
     String mode = cmd.substring(15);
@@ -414,6 +428,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       entryMode = EntryDetectionMode::BASELINE;
       modeName = "baseline";
     }
+/** @brief Implements the if operation. */
     else if (mode == "derivative" || mode == "DERIVATIVE" || mode == "1")
     {
       entryMode = EntryDetectionMode::DERIVATIVE;
@@ -438,14 +453,17 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     reply.send(num, response);
     PersistentConfig::saveDetectorConfigs();
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("GET_SPEED_CONFIG"))
   {
     sendAllSpeedPairConfigs(reply, num);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_SPEED_STATE")
   {
     sendAllSpeedResults(reply, num);
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("GET_CONFIG"))
   {
     DetectorConfig cfg = det[0][0].getConfig();
@@ -476,12 +494,14 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     reply.send(num, msg);
     sendAllSpeedPairConfigs(reply, num);
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("GET_CPU"))
   {
     char msg[32];
     snprintf(msg, sizeof(msg), "CPU_ACK|%u|%u", cpu_usage_core0, cpu_usage_core1);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_STATUS" || cmd.startsWith("GET_STATUS|"))
   {
     char msg[128] = "STATUS";
@@ -490,6 +510,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
         snprintf(msg + strlen(msg), sizeof(msg) - strlen(msg), "|%s:%.0f", det[s][ch].id(), det[s][ch].baseline());
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_SYSTEM_STATUS")
   {
     const bool wifiConnected = WiFi.status() == WL_CONNECTED;
@@ -526,6 +547,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              signal, operatorName.c_str());
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("GET_NOISE"))
   {
     char msg[256];
@@ -554,6 +576,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     }
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("AUTO_CALIB|"))
   {
     float p[3] = {};
@@ -583,6 +606,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     PersistentConfig::saveDetectorConfigs();
     reply.send(num, enabled ? "AUTO_CALIB|ENABLED" : "AUTO_CALIB|DISABLED");
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("GET_CALIB_STATUS"))
   {
     if (cmd.startsWith("GET_CALIB_STATUS|"))
@@ -623,12 +647,14 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     }
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("GET_LOOP_GEOMETRY"))
   {
     char msg[1024];
     g_loopGeometry.buildStatusString(msg, sizeof(msg));
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_LOOP_GEOMETRY|") || cmd.startsWith("SET_LOOP_ADD|") || cmd.startsWith("SET_LOOP_DONE"))
   {
     if (g_loopGeometry.parseFromCommand(cmd))
@@ -649,6 +675,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       reply.send(num, "ERROR|Invalid_loop_geometry");
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_DEFAULT_KMH"))
   {
     float p[1] = {};
@@ -671,10 +698,12 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       PersistentConfig::saveDetectorConfigs();
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd == "RESET")
   {
     ESP.restart();
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_REPORT" || cmd.startsWith("GET_REPORT|"))
   {
     bool clear_after = false;
@@ -687,11 +716,13 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     String report = trafficStatsBuildReport(clear_after);
     reply.send(num, report.c_str());
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("RESET_STATS"))
   {
     trafficStatsReset();
     reply.send(num, "STATS_RESET_ACK");
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_REPORT_INTERVAL|"))
   {
     float p[1] = {};
@@ -719,6 +750,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       reply.send(num, "ERROR|Invalid_report_interval");
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_REPORT_ENABLE|"))
   {
     float p[1] = {};
@@ -734,6 +766,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       reply.send(num, "ERROR|Invalid_report_enable");
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_REPORT_CLEAR|"))
   {
     float p[1] = {};
@@ -749,6 +782,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       reply.send(num, "ERROR|Invalid_report_clear");
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_RULES|"))
   {
     float p[8] = {};
@@ -792,6 +826,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     reply.send(num, msg);
     PersistentConfig::saveTrafficRules();
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_ADJACENT|"))
   {
     float p[5] = {};
@@ -814,6 +849,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       reply.send(num, "ERROR|Invalid_adjacent");
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_MQTT_ID|"))
   {
     String newId = cmd.substring(12); // After "SET_MQTT_ID|"
@@ -860,12 +896,14 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       reply.send(num, "ERROR|Failed to save ID");
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_MQTT_ID")
   {
     char msg[64];
     snprintf(msg, sizeof(msg), "MQTT_ID|%s", mqttClientId);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_MQTT_SERVER|"))
   {
     String server = cmd.substring(16);
@@ -877,6 +915,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       mqttClient.setServer(mqttServer, mqttPort);
     reply.send(num, "MQTT_SERVER_ACK");
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_MQTT_FULL|"))
   {
     // SET_MQTT_FULL|id|server|port|ip|user|pass|apn|topic_events|topic_commands|topic_responses
@@ -950,6 +989,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       reply.send(num, "ERROR|Invalid_mqtt_full_payload");
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_MQTT_CFG")
   {
     char msg[512];
@@ -961,6 +1001,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              lte_apn, mqttTopicEvents, mqttTopicCommands, mqttTopicCommandResponses);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_MQTT_SERVER")
   {
     char msg[96];
@@ -968,6 +1009,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              mqttServer, (unsigned)mqttPort, mqttServerIp.toString().c_str());
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_WIFI")
   {
     char msg[160];
@@ -977,6 +1019,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              (int)WiFi.RSSI());
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_SENSOR_LC")
   {
     char msg[768];
@@ -1001,11 +1044,13 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     }
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_LOOP_CFG")
   {
     // Reuse sendAllSpeedPairConfigs to push CONFIG_ACK for each pair
     sendAllSpeedPairConfigs(reply, num);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_TRAFFIC_RULES")
   {
     char msg[256];
@@ -1021,6 +1066,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              g_traffic_rules.assume_speed_kmh);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_REPORT_CFG")
   {
     char msg[96];
@@ -1030,6 +1076,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              g_report_cfg.periodic_clear ? 1 : 0);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_WS_DATA_STREAM")
   {
     char msg[64];
@@ -1037,6 +1084,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              dataStreamOnWs ? 1 : 0);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SET_WS_DATA_STREAM|"))
   {
     String value = cmd.substring(19);
@@ -1056,6 +1104,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              enabled ? 1 : 0, saved ? 1 : 0);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_DEFAULT_KMH")
   {
     DetectorConfig cfg = det[0][0].getConfig();
@@ -1063,11 +1112,13 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     snprintf(msg, sizeof(msg), "DEFAULT_KMH|%.2f", cfg.default_speed_kmh);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "SAVE_ALL")
   {
     bool ok = PersistentConfig::saveAllConfigs();
     reply.send(num, ok ? "SAVE_ALL_ACK|ok" : "SAVE_ALL_ACK|partial_failure");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_MQTT_PUB_STATS")
   {
     char msg[256];
@@ -1081,6 +1132,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              mqttPubLastErr);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "RESET_MQTT_PUB_STATS")
   {
     mqttPubPublished    = 0;
@@ -1091,6 +1143,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     setLastErr("reset");
     reply.send(num, "MQTT_PUB_STATS_RESET_ACK");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_POWER")
   {
     const PowerReadings &p = powerMonitorGet();
@@ -1102,6 +1155,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              p.valid ? 1 : 0, (unsigned long)age_s);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_TIME")
   {
     char iso[40] = "";
@@ -1116,6 +1170,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              (unsigned long)millis());
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_GPS")
   {
     GnssFix fix;
@@ -1137,6 +1192,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       reply.send(num, msg);
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_GPS_LAST")
   {
     const GnssFix &fix = gnssGetLastFix();
@@ -1160,6 +1216,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     }
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_GPS_STATUS")
   {
     const GnssFix &fix = gnssGetLastFix();
@@ -1176,23 +1233,27 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              (unsigned long)(gnssGetLastRequestMs() ? (millis() - gnssGetLastRequestMs()) : 0));
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GPS_OFF")
   {
     gnssShutdown();
     reply.send(num, "GNSS_OFF_ACK");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "DETECTION_STOP")
   {
     detectionSetPaused(true);
     mqttPublishEvent("DETECTION|paused:1|by:ws");
     reply.send(num, "DETECTION_ACK|paused:1");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "DETECTION_START")
   {
     detectionSetPaused(false);
     mqttPublishEvent("DETECTION|paused:0|by:ws");
     reply.send(num, "DETECTION_ACK|paused:0");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_DETECTION_STATE")
   {
     char msg[64];
@@ -1200,6 +1261,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
              detectionStateName(), detectionIsPaused() ? 1 : 0);
     reply.send(num, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "SMS_SEND")
   {
     // SMS_SEND|<number>|<body...>
@@ -1213,6 +1275,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
       reply.send(num, ok ? "SMS_ACK|ok" : "SMS_ACK|err:send_failed");
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd == "SMS_REPORT_POWER")
   {
     // SMS_REPORT_POWER|<number>
@@ -1229,6 +1292,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     }
     else reply.send(num, "SMS_ACK|err:bad_format");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "SMS_REPORT_GPS")
   {
     int p1 = cmd.indexOf('|', 15);
@@ -1248,18 +1312,21 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     }
     else reply.send(num, "SMS_ACK|err:bad_format");
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SMS_ADD_CONTACT|"))
   {
     String phone = cmd.substring(16);
     bool ok = smsAddContact(phone.c_str());
     reply.send(num, ok ? "SMS_CONTACTS|added" : "SMS_CONTACTS|err:full");
   }
+/** @brief Implements the if operation. */
   else if (cmd.startsWith("SMS_DEL_CONTACT|"))
   {
     String phone = cmd.substring(16);
     bool ok = smsDelContact(phone.c_str());
     reply.send(num, ok ? "SMS_CONTACTS|removed" : "SMS_CONTACTS|err:not_found");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "SMS_LIST_CONTACTS")
   {
     String out = "SMS_CONTACTS|cnt:" + String((int)smsContactCount());
@@ -1272,6 +1339,7 @@ void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
     }
     reply.send(num, out.c_str());
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_SMS_STATS")
   {
     char msg[160];

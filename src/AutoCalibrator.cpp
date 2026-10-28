@@ -17,10 +17,14 @@ AutoCalibrator::AutoCalibrator()
 }
 
 AutoCalibrator::AutoCalibrator(const AutoCalibConfig &cfg) : AutoCalibrator() { cfg_ = cfg; }
+/** @brief Implements the elapsed operation. */
 uint32_t AutoCalibrator::elapsed(uint32_t now, uint32_t then) { return now - then; }
+/** @brief Implements the set config operation. */
 void AutoCalibrator::setConfig(const AutoCalibConfig &cfg) { cfg_ = cfg; }
+/** @brief Implements the get config operation. */
 AutoCalibConfig AutoCalibrator::getConfig() const { return cfg_; }
 
+/** @brief Implements the begin operation. */
 void AutoCalibrator::begin(uint32_t now_ms)
 {
     reset();
@@ -28,6 +32,7 @@ void AutoCalibrator::begin(uint32_t now_ms)
     resetShadow(now_ms);
 }
 
+/** @brief Implements the reset operation. */
 void AutoCalibrator::reset()
 {
     baseline_fast_ = baseline_slow_ = baseline_ = 0.0f;
@@ -43,12 +48,14 @@ void AutoCalibrator::reset()
     resetShadow(0);
 }
 
+/** @brief Implements the set calibration result operation. */
 void AutoCalibrator::setCalibrationResult(float baseline, float noise_std, float noise_rms, uint32_t now_ms)
 {
     applyModel(baseline, noise_std, noise_rms, now_ms, CalibrationUpdate::MANUAL_APPLIED);
     state_ = CalibState::IDLE;
 }
 
+/** @brief Implements the reset manual collector operation. */
 void AutoCalibrator::resetManualCollector()
 {
     calib_sample_count_ = 0;
@@ -56,6 +63,7 @@ void AutoCalibrator::resetManualCollector()
     calib_prev_val_ = 0.0f;
 }
 
+/** @brief Implements the reset shadow operation. */
 void AutoCalibrator::resetShadow(uint32_t now_ms)
 {
     block_start_ms_ = now_ms;
@@ -66,21 +74,26 @@ void AutoCalibrator::resetShadow(uint32_t now_ms)
     stable_ms_ = 0;
 }
 
+/** @brief Implements the start manual calibration operation. */
 void AutoCalibrator::startManualCalibration()
 {
     state_ = CalibState::COLLECTING;
     resetManualCollector();
 }
 
+/** @brief Implements the start auto recalibration operation. */
 void AutoCalibrator::startAutoRecalibration()
 {
     resetShadow(last_now_ms_);
     state_ = CalibState::QUIET_MONITOR;
 }
 
+/** @brief Implements the set auto reanchor enabled operation. */
 void AutoCalibrator::setAutoReanchorEnabled(bool enabled) { cfg_.auto_reanchor_enabled = enabled; }
+/** @brief Implements the auto reanchor enabled operation. */
 bool AutoCalibrator::autoReanchorEnabled() const { return cfg_.auto_reanchor_enabled; }
 
+/** @brief Implements the collect manual operation. */
 void AutoCalibrator::collectManual(float sample)
 {
     ++calib_sample_count_;
@@ -95,6 +108,7 @@ void AutoCalibrator::collectManual(float sample)
     calib_prev_val_ = sample;
 }
 
+/** @brief Implements the finish manual operation. */
 bool AutoCalibrator::finishManual(uint32_t now_ms)
 {
     if (calib_sample_count_ < cfg_.calibration_samples) return false;
@@ -117,6 +131,7 @@ bool AutoCalibrator::finishManual(uint32_t now_ms)
     return true;
 }
 
+/** @brief Implements the collect shadow operation. */
 void AutoCalibrator::collectShadow(float sample, uint32_t now_ms)
 {
     if (block_count_ == 0)
@@ -137,6 +152,7 @@ void AutoCalibrator::collectShadow(float sample, uint32_t now_ms)
     block_prev_ = sample;
 }
 
+/** @brief Implements the median operation. */
 float AutoCalibrator::median(float *values, uint8_t count)
 {
     for (uint8_t i = 1; i < count; ++i)
@@ -151,6 +167,7 @@ float AutoCalibrator::median(float *values, uint8_t count)
                        : 0.5f * (values[count / 2 - 1] + values[count / 2]);
 }
 
+/** @brief Implements the evaluate shadow operation. */
 bool AutoCalibrator::evaluateShadow(float &center, float &stddev, float &rms, float &slope) const
 {
     const uint8_t required = (uint8_t)fminf((float)MAX_SHADOW_BLOCKS,
@@ -185,6 +202,7 @@ bool AutoCalibrator::evaluateShadow(float &center, float &stddev, float &rms, fl
            fabsf(slope) <= cfg_.quiet_max_slope;
 }
 
+/** @brief Implements the finish shadow block operation. */
 CalibrationUpdate AutoCalibrator::finishShadowBlock(uint32_t now_ms)
 {
     const bool manual_pending = state_ == CalibState::COLLECTING;
@@ -237,6 +255,7 @@ void AutoCalibrator::applyModel(float baseline, float noise_std, float noise_rms
     last_update_ = update;
 }
 
+/** @brief Implements the update active model operation. */
 void AutoCalibrator::updateActiveModel(float sample)
 {
     const float sigma_floor = fmaxf(noise_std_, baseline_ * 0.00001f);
@@ -258,12 +277,14 @@ void AutoCalibrator::updateActiveModel(float sample)
     updateDrift();
 }
 
+/** @brief Implements the update drift operation. */
 void AutoCalibrator::updateDrift()
 {
     drift_score_ = fabsf(baseline_fast_ - baseline_slow_) /
                    fmaxf(noise_std_, baseline_ * 0.00001f);
 }
 
+/** @brief Implements the update confidence operation. */
 void AutoCalibrator::updateConfidence(bool accepted)
 {
     confidence_ += accepted ? cfg_.confidence_boost_rate : -cfg_.confidence_decay_rate;
@@ -272,6 +293,7 @@ void AutoCalibrator::updateConfidence(bool accepted)
     if (confidence_ > 1.0f) confidence_ = 1.0f;
 }
 
+/** @brief Implements the check fault operation. */
 void AutoCalibrator::checkFault(uint32_t now_ms)
 {
     if (drift_score_ > cfg_.drift_fault_threshold)
@@ -280,6 +302,7 @@ void AutoCalibrator::checkFault(uint32_t now_ms)
         if (!fault_since_ms_) fault_since_ms_ = now_ms;
         if (elapsed(now_ms, fault_since_ms_) >= cfg_.fault_holdoff_ms) health_ = SensorHealth::FAULT;
     }
+/** @brief Implements the if operation. */
     else if (drift_score_ > cfg_.drift_warn_threshold)
     {
         fault_since_ms_ = 0;
@@ -293,6 +316,7 @@ void AutoCalibrator::checkFault(uint32_t now_ms)
     }
 }
 
+/** @brief Implements the on sample operation. */
 CalibrationUpdate AutoCalibrator::onSample(float sample, uint32_t now_ms, bool activity_suspected)
 {
     last_now_ms_ = now_ms;
@@ -337,6 +361,7 @@ CalibrationUpdate AutoCalibrator::onSample(float sample, uint32_t now_ms, bool a
     return tracked ? CalibrationUpdate::TRACKED : CalibrationUpdate::NONE;
 }
 
+/** @brief Implements the on invalid sample operation. */
 void AutoCalibrator::onInvalidSample(uint32_t now_ms)
 {
     last_now_ms_ = now_ms;
@@ -346,12 +371,14 @@ void AutoCalibrator::onInvalidSample(uint32_t now_ms)
     if (elapsed(now_ms, invalid_since_ms_) >= cfg_.fault_holdoff_ms)
         health_ = SensorHealth::FAULT;
 }
+/** @brief Implements the on event start operation. */
 void AutoCalibrator::onEventStart(uint32_t now_ms)
 {
     last_now_ms_ = now_ms;
     event_active_ = true;
     resetShadow(now_ms);
 }
+/** @brief Implements the on event end operation. */
 void AutoCalibrator::onEventEnd(uint32_t now_ms)
 {
     last_now_ms_ = last_event_end_ms_ = now_ms;
@@ -359,30 +386,49 @@ void AutoCalibrator::onEventEnd(uint32_t now_ms)
     // Require a fresh post-event stable window; event plateaus cannot qualify.
     resetShadow(now_ms);
 }
+/** @brief Implements the is quiet operation. */
 bool AutoCalibrator::isQuiet() const { return stable_ms_ >= cfg_.min_quiet_ms; }
+/** @brief Implements the should recalibrate operation. */
 bool AutoCalibrator::shouldRecalibrate() const
 {
     if (!cfg_.auto_reanchor_enabled || baseline_ <= 0.0f || !isQuiet()) return false;
     return fabsf(shadow_center_ - baseline_) >=
            fmaxf(cfg_.min_reanchor_ratio * baseline_, cfg_.drift_warn_threshold * fmaxf(noise_std_, 1.0f));
 }
+/** @brief Implements the is fault operation. */
 bool AutoCalibrator::isFault() const { return health_ == SensorHealth::FAULT; }
+/** @brief Implements the is degraded operation. */
 bool AutoCalibrator::isDegraded() const { return health_ == SensorHealth::DEGRADED; }
+/** @brief Implements the is calibrating operation. */
 bool AutoCalibrator::isCalibrating() const { return state_ == CalibState::COLLECTING; }
+/** @brief Implements the baseline operation. */
 float AutoCalibrator::baseline() const { return baseline_; }
+/** @brief Implements the baseline fast operation. */
 float AutoCalibrator::baselineFast() const { return baseline_fast_; }
+/** @brief Implements the baseline slow operation. */
 float AutoCalibrator::baselineSlow() const { return baseline_slow_; }
+/** @brief Implements the noise std operation. */
 float AutoCalibrator::noiseStd() const { return noise_std_; }
+/** @brief Implements the noise rms operation. */
 float AutoCalibrator::noiseRms() const { return noise_rms_; }
+/** @brief Implements the noise percent operation. */
 float AutoCalibrator::noisePercent() const { return baseline_ > 1e-6f ? noise_std_ / baseline_ : 0.0f; }
+/** @brief Implements the confidence operation. */
 float AutoCalibrator::confidence() const { return confidence_; }
+/** @brief Implements the drift score operation. */
 float AutoCalibrator::driftScore() const { return drift_score_; }
+/** @brief Implements the shadow center operation. */
 float AutoCalibrator::shadowCenter() const { return shadow_center_; }
+/** @brief Implements the shadow offset operation. */
 float AutoCalibrator::shadowOffset() const { return baseline_ > 0.0f ? (shadow_center_ - baseline_) / baseline_ : 0.0f; }
+/** @brief Implements the stable duration ms operation. */
 uint32_t AutoCalibrator::stableDurationMs() const { return stable_ms_; }
+/** @brief Implements the health operation. */
 SensorHealth AutoCalibrator::health() const { return health_; }
+/** @brief Implements the state operation. */
 CalibState AutoCalibrator::state() const { return state_; }
 
+/** @brief Implements the snapshot operation. */
 CalibrationSnapshot AutoCalibrator::snapshot() const
 {
     CalibrationSnapshot s;
@@ -393,17 +439,20 @@ CalibrationSnapshot AutoCalibrator::snapshot() const
     return s;
 }
 
+/** @brief Implements the enter threshold operation. */
 float AutoCalibrator::enterThreshold(float sigma, float minimum, float maximum) const
 {
     float v = baseline_ > 0.0f ? sigma * noise_std_ / baseline_ : minimum;
     return fminf(fmaxf(v, minimum), maximum);
 }
+/** @brief Implements the absolute min dev operation. */
 float AutoCalibrator::absoluteMinDev(float sigma, float minimum, float maximum) const
 {
     float v = baseline_ > 0.0f ? sigma * noise_std_ / baseline_ : minimum;
     return fminf(fmaxf(v, minimum), maximum);
 }
 
+/** @brief Implements the build status string operation. */
 void AutoCalibrator::buildStatusString(char *buf, size_t size) const
 {
     const char *health = health_ == SensorHealth::FAULT ? "FAULT" :
@@ -414,6 +463,7 @@ void AutoCalibrator::buildStatusString(char *buf, size_t size) const
              health, state, baseline_, noise_std_, drift_score_, confidence_);
 }
 
+/** @brief Implements the build detailed status string operation. */
 void AutoCalibrator::buildDetailedStatusString(char *buf, size_t size) const
 {
     const char *health = health_ == SensorHealth::FAULT ? "FAULT" :

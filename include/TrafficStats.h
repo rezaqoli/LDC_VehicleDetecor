@@ -1,3 +1,4 @@
+/** Public interface and data declarations for TrafficStats. */
 #pragma once
 
 #include <Arduino.h>

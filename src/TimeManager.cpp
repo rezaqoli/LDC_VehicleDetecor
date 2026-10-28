@@ -15,14 +15,18 @@
 static volatile bool    g_timeSynced   = false;
 static volatile time_t  g_lastSyncTime = 0;
 
+/** @brief Implements the is time synced operation. */
 bool isTimeSynced()   { return g_timeSynced; }
+/** @brief Implements the get last sync time operation. */
 time_t getLastSyncTime() { return g_lastSyncTime; }
 
+/** @brief Implements the get epoch time operation. */
 time_t getEpochTime()
 {
   return g_timeSynced ? time(nullptr) : 0;
 }
 
+/** @brief Implements the format iso time operation. */
 void formatIsoTime(char *buf, size_t len, time_t t)
 {
   if (!g_timeSynced) { buf[0] = '\0'; return; }
@@ -31,6 +35,7 @@ void formatIsoTime(char *buf, size_t len, time_t t)
   strftime(buf, len, "%Y-%m-%dT%H:%M:%S%z", ti);
 }
 
+/** @brief Implements the get event timestamp operation. */
 void getEventTimestamp(char *buf, size_t len)
 {
   if (g_timeSynced)

@@ -1,3 +1,4 @@
+/** Public interface and data declarations for UsbModemStream. */
 #pragma once
 
 #include <Arduino.h>

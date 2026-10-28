@@ -1,3 +1,4 @@
+/** Public interface and data declarations for OtaUpdater. */
 #pragma once
 
 #include <Arduino.h>

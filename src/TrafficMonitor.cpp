@@ -66,6 +66,7 @@ struct AdjacentPair
 
     AdjacentPair() = default;
     AdjacentPair(bool en, uint8_t _s1, uint8_t _ch1, uint8_t _s2, uint8_t _ch2)
+/** @brief Implements the enabled operation. */
         : enabled(en), s1(_s1), ch1(_ch1), s2(_s2), ch2(_ch2), last_violation_us(0) {}
 };
 
@@ -128,6 +129,7 @@ static bool intervalsOverlap(const BetweenLinesMatch &a, const BetweenLinesMatch
            overlap_ratio >= g_traffic_rules.min_straddle_overlap_ratio;
 }
 
+/** @brief Implements the speed pairs are adjacent operation. */
 static bool speedPairsAreAdjacent(const LoopConfig &a, const LoopConfig &b)
 {
     // The two upstream loops and the two downstream loops must each be
@@ -281,6 +283,7 @@ void trafficMonitorOnSingleEvent(const EventResult &ev)
                     if (gap_m < g_traffic_rules.min_follow_distance_m)
                         violation = true;
                 }
+/** @brief Implements the if operation. */
                 else if (g_traffic_rules.assume_speed_kmh > 1.0f)
                 {
                     float speed_ms = g_traffic_rules.assume_speed_kmh / 3.6f;

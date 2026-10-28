@@ -57,6 +57,7 @@ volatile uint32_t mqttPubDropped      = 0;
 volatile uint32_t mqttPubReconnect    = 0;
 char             mqttPubLastErr[64]   = "none";
 
+/** @brief Implements the set last err operation. */
 void setLastErr(const char *s)
 {
   if (!s) s = "none";
@@ -108,6 +109,7 @@ static bool enqueuePublish(mqtt_pub_kind_t kind, const char *payload)
   return true;
 }
 
+/** @brief Implements the mqtt init operation. */
 void mqttInit()
 {
     if (strlen(mqttServer) < 3)
@@ -158,6 +160,7 @@ static void unwrapCmdEnvelope(const String &in, String &cmdIdOut, String &bodyOu
   }
 }
 
+/** @brief Implements the mqtt callback operation. */
 void mqttCallback(char *topic, byte *payload, unsigned int length)
 {
     Serial.print("[MQTT] Message arrived [");
@@ -193,13 +196,16 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
 
 // Used by MqttReplyChannel to prefix RSP|<cmd_id>| on outgoing replies.
 const char *mqttLastCmdId() { return s_lastCmdId; }
+/** @brief Implements the mqtt clear last cmd id operation. */
 void mqttClearLastCmdId()  { s_lastCmdId[0] = '\0'; }
 
+/** @brief Implements the mqtt has client id operation. */
 bool mqttHasClientId()      { return mqttClientId[0] != '\0'; }
 const char *mqttTopicEventsBoard()    { return s_topicEventsBoard; }
 const char *mqttTopicCommandsBoard()  { return s_topicCommandsBoard; }
 const char *mqttTopicResponsesBoard() { return s_topicResponsesBoard; }
 
+/** @brief Implements the mqtt publish locked operation. */
 static bool mqttPublishLocked(const char *topic, const char *payload)
 {
   if (!mqttClient.connected())
@@ -215,6 +221,7 @@ static bool mqttPublishLocked(const char *topic, const char *payload)
   return ok;
 }
 
+/** @brief Implements the mqtt connect operation. */
 bool mqttConnect()
 {
   if (mqttClient.connected())
@@ -282,6 +289,7 @@ bool mqttConnect()
   return false;
 }
 
+/** @brief Implements the mqtt publish event internal operation. */
 static void mqttPublishEventInternal(const char *payload)
 {
   if (!lteInitialized || !lteGprsConnected)
@@ -311,6 +319,7 @@ static void mqttPublishEventInternal(const char *payload)
   }
 }
 
+/** @brief Implements the mqtt publish response internal operation. */
 static void mqttPublishResponseInternal(const char *payload)
 {
   if (!lteInitialized || !lteGprsConnected)
@@ -346,6 +355,7 @@ static void mqttPublishResponseInternal(const char *payload)
   }
 }
 
+/** @brief Implements the mqtt publish response to internal operation. */
 static void mqttPublishResponseToInternal(const char *topic, const char *payload)
 {
   if (!topic || !*topic || !payload || !*payload) return;
@@ -381,6 +391,7 @@ void mqttPublishEvent(const char *payload)
   enqueuePublish(MQTT_PUB_KIND_EVENT, payload);
 }
 
+/** @brief Implements the mqtt publish response operation. */
 void mqttPublishResponse(const char *payload)
 {
   enqueuePublish(MQTT_PUB_KIND_RESPONSE, payload);
@@ -434,8 +445,10 @@ void taskMqttPublisher(void *)
       {
         if (item.kind == MQTT_PUB_KIND_EVENT)
           mqttPublishEventInternal(item.payload);
+/** @brief Implements the if operation. */
         else if (item.kind == MQTT_PUB_KIND_RESPONSE)
           mqttPublishResponseInternal(item.payload);
+/** @brief Implements the if operation. */
         else if (item.kind == MQTT_PUB_KIND_RESPONSE_TARGETED)
           mqttPublishResponseToInternal(item.topic, item.payload);
         giveModem();

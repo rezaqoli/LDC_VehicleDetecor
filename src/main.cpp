@@ -97,12 +97,14 @@ WebSocketsServer webSocket(81);
 const char* WIFI_SSID = "Akhtarniroo";
 const char* WIFI_PASSWORD = "@esp8266!";
 
+/** @brief Implements the ws send to client operation. */
 void wsSendToClient(uint8_t num, const char *msg)
 {
   if (msg)
     webSocket.sendTXT(num, msg);
 }
 
+/** @brief Implements the ws broadcast operation. */
 void wsBroadcast(const char *msg)
 {
   if (!msg)
@@ -115,6 +117,7 @@ void wsBroadcast(const char *msg)
   }
 }
 
+/** @brief Implements the send traffic report operation. */
 void sendTrafficReport(const char *msg)
 {
   if (!msg)
@@ -126,11 +129,13 @@ void sendTrafficReport(const char *msg)
   #endif
 }
 
+/** @brief Implements the ws loop operation. */
 void wsLoop()
 {
   webSocket.loop();
 }
 
+/** @brief Implements the require dashboard authentication operation. */
 static bool requireDashboardAuthentication()
 {
   if (httpServer.authenticate(DASHBOARD_USER, DASHBOARD_PASSWORD))
@@ -336,6 +341,7 @@ void setup()
   Serial.println("Commands: CALIBRATE, GET_CONFIG, GET_CPU, GET_NOISE, SET_THRESHOLD|enter|value, ...");
 }
 
+/** @brief Implements the loop operation. */
 void loop()
 {
   vTaskDelay(portMAX_DELAY);

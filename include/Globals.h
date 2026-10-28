@@ -1,3 +1,4 @@
+/** Public interface and data declarations for Globals. */
 // ============================================================
 // Globals.h  —  Shared extern declarations for all modules
 // ============================================================

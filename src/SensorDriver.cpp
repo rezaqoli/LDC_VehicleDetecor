@@ -5,6 +5,7 @@
 #include "SoftWire.h"
 
 template<typename I2C>
+/** @brief Implements the configure sensor operation. */
 void configureSensor(I2C &bus, RAK12029_LDC1614_Inductive &ldc, ChannelLC &lc)
 {
   for (int ch = 0; ch < 4; ch++)

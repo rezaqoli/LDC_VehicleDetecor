@@ -1,3 +1,4 @@
+/** Public interface and data declarations for ReplyChannel. */
 // ============================================================
 // ReplyChannel.h  —  Transport-agnostic reply sink for system
 // commands. Implementations route to WebSocket, MQTT, or Serial.

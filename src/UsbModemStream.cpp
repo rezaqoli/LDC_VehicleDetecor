@@ -21,6 +21,7 @@ UsbModemStream::UsbModemStream()
 {
 }
 
+/** @brief Implements the begin operation. */
 bool UsbModemStream::begin()
 {
   if (!rxBuffer_)
@@ -56,6 +57,7 @@ bool UsbModemStream::begin()
   return true;
 }
 
+/** @brief Implements the wait for device operation. */
 bool UsbModemStream::waitForDevice(uint32_t timeoutMs)
 {
   if (connected_ && device_)
@@ -114,6 +116,7 @@ bool UsbModemStream::waitForDevice(uint32_t timeoutMs)
   return true;
 }
 
+/** @brief Implements the new device callback operation. */
 void UsbModemStream::newDeviceCallback(usb_device_handle_t usbDevice)
 {
   UsbModemStream *self = activeInstance_;
@@ -178,11 +181,13 @@ void UsbModemStream::newDeviceCallback(usb_device_handle_t usbDevice)
   self->enumerated_ = true;
 }
 
+/** @brief Implements the connected operation. */
 bool UsbModemStream::connected() const
 {
   return connected_ && device_ != nullptr;
 }
 
+/** @brief Implements the available operation. */
 int UsbModemStream::available()
 {
   if (!rxBuffer_)
@@ -191,6 +196,7 @@ int UsbModemStream::available()
   return (int)waiting + (peeked_ >= 0 ? 1 : 0);
 }
 
+/** @brief Implements the read operation. */
 int UsbModemStream::read()
 {
   if (peeked_ >= 0)
@@ -210,6 +216,7 @@ int UsbModemStream::read()
   return value;
 }
 
+/** @brief Implements the peek operation. */
 int UsbModemStream::peek()
 {
   if (peeked_ < 0)
@@ -217,11 +224,13 @@ int UsbModemStream::peek()
   return peeked_;
 }
 
+/** @brief Implements the write operation. */
 size_t UsbModemStream::write(uint8_t value)
 {
   return write(&value, 1);
 }
 
+/** @brief Implements the write operation. */
 size_t UsbModemStream::write(const uint8_t *buffer, size_t size)
 {
   if (!connected() || !buffer || size == 0)
@@ -229,11 +238,13 @@ size_t UsbModemStream::write(const uint8_t *buffer, size_t size)
   return cdc_acm_host_data_tx_blocking(device_, buffer, size, 5000) == ESP_OK ? size : 0;
 }
 
+/** @brief Implements the flush operation. */
 void UsbModemStream::flush()
 {
   // cdc_acm_host_data_tx_blocking() completes each write before returning.
 }
 
+/** @brief Implements the rx callback operation. */
 void UsbModemStream::rxCallback(uint8_t *data, size_t length, void *arg)
 {
   UsbModemStream *self = static_cast<UsbModemStream *>(arg);
@@ -243,6 +254,7 @@ void UsbModemStream::rxCallback(uint8_t *data, size_t length, void *arg)
     Serial.printf("[USB MODEM] RX overflow: dropped %u bytes\n", (unsigned)length);
 }
 
+/** @brief Implements the event callback operation. */
 void UsbModemStream::eventCallback(const cdc_acm_host_dev_event_data_t *event, void *arg)
 {
   UsbModemStream *self = static_cast<UsbModemStream *>(arg);
@@ -256,6 +268,7 @@ void UsbModemStream::eventCallback(const cdc_acm_host_dev_event_data_t *event, v
   }
 }
 
+/** @brief Implements the usb host task operation. */
 void UsbModemStream::usbHostTask(void *)
 {
   while (true)

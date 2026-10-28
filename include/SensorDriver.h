@@ -1,3 +1,4 @@
+/** Public interface and data declarations for SensorDriver. */
 // ============================================================
 // SensorDriver.h  —  LDC1614 sensor configuration & reading
 // ============================================================

@@ -1,3 +1,4 @@
+/** Public interface and data declarations for AutoCalibrator. */
 #pragma once
 
 #include <Arduino.h>

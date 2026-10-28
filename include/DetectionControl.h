@@ -1,3 +1,4 @@
+/** Public interface and data declarations for DetectionControl. */
 // ============================================================
 // DetectionControl.h  —  Pause / resume the detection pipeline
 // ============================================================

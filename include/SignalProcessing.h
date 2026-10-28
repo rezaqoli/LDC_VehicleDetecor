@@ -1,3 +1,4 @@
+/** Public interface and data declarations for SignalProcessing. */
 // SignalProcessing.h — v1.0
 // Cross-Correlation + Spatial Resampling + DFT Fractional Delay
 #pragma once

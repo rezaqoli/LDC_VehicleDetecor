@@ -1,3 +1,4 @@
+/** Public interface and data declarations for TimeManager. */
 // ============================================================
 // TimeManager.h  —  System clock synchronisation
 // ============================================================

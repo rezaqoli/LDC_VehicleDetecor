@@ -1,3 +1,4 @@
+/** Public interface and data declarations for PowerMonitor. */
 // ============================================================
 // PowerMonitor.h  —  Battery / Solar voltage sampling
 // ============================================================

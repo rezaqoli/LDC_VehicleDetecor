@@ -1,3 +1,4 @@
+/** Public interface and data declarations for Tasks. */
 // ============================================================
 // Tasks.h  —  FreeRTOS task declarations
 // ============================================================

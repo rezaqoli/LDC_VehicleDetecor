@@ -17,6 +17,7 @@ const PowerReadings &powerMonitorGet()
   return s_power;
 }
 
+/** @brief Implements the power monitor init operation. */
 void powerMonitorInit()
 {
   analogReadResolution(12);
@@ -28,6 +29,7 @@ void powerMonitorInit()
   s_power.valid         = false;
 }
 
+/** @brief Implements the read voltage operation. */
 static float readVoltage(int pin, float r1, float r2)
 {
   uint32_t sum = 0;
@@ -41,6 +43,7 @@ static float readVoltage(int pin, float r1, float r2)
   return v_real;
 }
 
+/** @brief Implements the publish power event operation. */
 static void publishPowerEvent(bool low)
 {
   char msg[96];
@@ -50,6 +53,7 @@ static void publishPowerEvent(bool low)
   mqttPublishEvent(msg);
 }
 
+/** @brief Implements the announce low transition operation. */
 static void announceLowTransition(bool nowLow)
 {
   char msg[96];
@@ -71,6 +75,7 @@ static void announceLowTransition(bool nowLow)
   mqttPublishEvent(msg);
 }
 
+/** @brief Implements the task power monitor operation. */
 void taskPowerMonitor(void *)
 {
   Serial.println("[POWER] Monitor task started");
@@ -99,6 +104,7 @@ void taskPowerMonitor(void *)
       announceLowTransition(true);
       wasLow = true;
     }
+/** @brief Implements the if operation. */
     else if (!s_power.battery_low && wasLow && battery > BATTERY_OK_V)
     {
       announceLowTransition(false);

@@ -1,3 +1,4 @@
+/** Public interface and data declarations for WsCommandHandler. */
 // ============================================================
 // WsCommandHandler.h  —  WebSocket command parser & event handler
 // ============================================================

@@ -1,3 +1,4 @@
+/** Public interface and data declarations for LteModem. */
 #pragma once
 
 #include "Config.h"

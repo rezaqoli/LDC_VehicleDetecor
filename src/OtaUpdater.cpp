@@ -26,6 +26,7 @@ namespace
 
   volatile bool s_running = false;
 
+/** @brief Implements the report operation. */
   void report(const char *message)
   {
     Serial.printf("[OTA] %s\n", message);
@@ -34,6 +35,7 @@ namespace
     mqttPublishResponse(message);
   }
 
+/** @brief Implements the is valid md5 operation. */
   bool isValidMd5(const char *md5)
   {
     if (!md5 || !*md5) return true;
@@ -59,6 +61,7 @@ namespace
       useTls = false;
       defaultPort = 80;
     }
+/** @brief Implements the if operation. */
     else if (strncmp(url, "https://", 8) == 0)
     {
       start = url + 8;
@@ -122,6 +125,7 @@ namespace
     return false;
   }
 
+/** @brief Implements the ota finish and exit operation. */
   void otaFinishAndExit(const char *errMsg, bool modemHeld, bool updateStarted)
   {
     if (errMsg) report(errMsg);
@@ -247,6 +251,7 @@ namespace
     ESP.restart();
   }
 
+/** @brief Implements the ota task operation. */
   void otaTask(void *arg)
   {
     OtaRequest req = *(OtaRequest *)arg;
@@ -303,6 +308,7 @@ namespace
   }
 }
 
+/** @brief Implements the ota start from modem operation. */
 bool otaStartFromModem(const char *url, const char *md5)
 {
   if (s_running || !url || !*url || strlen(url) >= OTA_URL_MAX
@@ -327,6 +333,7 @@ bool otaStartFromModem(const char *url, const char *md5)
   return true;
 }
 
+/** @brief Implements the ota is running operation. */
 bool otaIsRunning()
 {
   return s_running;

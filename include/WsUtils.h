@@ -1,3 +1,4 @@
+/** Public interface and data declarations for WsUtils. */
 // ============================================================
 // WsUtils.h  —  WebSocket utilities, speed pair config helpers
 // ============================================================

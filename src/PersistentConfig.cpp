@@ -10,6 +10,7 @@ extern IPAddress mqttServerIp;
 nvs_handle_t PersistentConfig::handle = 0;
 bool PersistentConfig::initialized = false;
 
+/** @brief Implements the init operation. */
 bool PersistentConfig::init()
 {
     if (initialized)
@@ -36,6 +37,7 @@ bool PersistentConfig::init()
     return true;
 }
 
+/** @brief Implements the get string operation. */
 bool PersistentConfig::getString(const char *key, char *out, size_t maxLen, const char *defaultVal)
 {
     if (!initialized)
@@ -74,6 +76,7 @@ bool PersistentConfig::getString(const char *key, char *out, size_t maxLen, cons
     return true;
 }
 
+/** @brief Implements the set string operation. */
 bool PersistentConfig::setString(const char *key, const char *value)
 {
     if (!initialized)
@@ -99,6 +102,7 @@ bool PersistentConfig::setString(const char *key, const char *value)
     return true;
 }
 
+/** @brief Implements the get int operation. */
 bool PersistentConfig::getInt(const char *key, int32_t *out, int32_t defaultVal)
 {
     if (!initialized)
@@ -119,6 +123,7 @@ bool PersistentConfig::getInt(const char *key, int32_t *out, int32_t defaultVal)
     return true;
 }
 
+/** @brief Implements the set int operation. */
 bool PersistentConfig::setInt(const char *key, int32_t value)
 {
     if (!initialized)
@@ -132,6 +137,7 @@ bool PersistentConfig::setInt(const char *key, int32_t value)
     return err == ESP_OK;
 }
 
+/** @brief Implements the set uint operation. */
 bool PersistentConfig::setUint(const char *key, uint32_t value)
 {
     if (!initialized)
@@ -145,6 +151,7 @@ bool PersistentConfig::setUint(const char *key, uint32_t value)
     return err == ESP_OK;
 }
 
+/** @brief Implements the get uint operation. */
 bool PersistentConfig::getUint(const char *key, uint32_t *out, uint32_t defaultVal)
 {
     if (!initialized)
@@ -165,6 +172,7 @@ bool PersistentConfig::getUint(const char *key, uint32_t *out, uint32_t defaultV
     return true;
 }
 
+/** @brief Implements the get ws data stream enabled operation. */
 bool PersistentConfig::getWsDataStreamEnabled(bool *out, bool defaultVal)
 {
     if (!out)
@@ -176,6 +184,7 @@ bool PersistentConfig::getWsDataStreamEnabled(bool *out, bool defaultVal)
     return ok;
 }
 
+/** @brief Implements the set ws data stream enabled operation. */
 bool PersistentConfig::setWsDataStreamEnabled(bool enabled)
 {
     return setUint("ws_data_stream", enabled ? 1u : 0u);
@@ -187,15 +196,18 @@ bool PersistentConfig::getMqttClientId(char *out, size_t maxLen)
     return getString("mqtt_client_id", out, maxLen, "ESP32_Vehicle_Detector");
 }
 
+/** @brief Implements the set mqtt client id operation. */
 bool PersistentConfig::setMqttClientId(const char *id)
 {
     return setString("mqtt_client_id", id);
 }
 
+/** @brief Implements the get mqtt server operation. */
 bool PersistentConfig::getMqttServer(char *out, size_t maxLen)
 {
     return getString("mqtt_server", out, maxLen, "\0");
 }
+/** @brief Implements the set mqtt server operation. */
 bool PersistentConfig::setMqttServer(const char *server)
 {
     return setString("mqtt_server", server);
@@ -306,6 +318,7 @@ bool PersistentConfig::saveDetectorConfig(uint8_t sensor, uint8_t ch, const Dete
     return true;
 }
 
+/** @brief Implements the load detector config operation. */
 bool PersistentConfig::loadDetectorConfig(uint8_t sensor, uint8_t ch, DetectorConfig &cfg)
 {
     if (!initialized)
@@ -360,6 +373,7 @@ bool PersistentConfig::loadDetectorConfig(uint8_t sensor, uint8_t ch, DetectorCo
     return true;
 }
 
+/** @brief Implements the save detector configs operation. */
 bool PersistentConfig::saveDetectorConfigs()
 {
     bool success = true;
@@ -369,6 +383,7 @@ bool PersistentConfig::saveDetectorConfigs()
     return success;
 }
 
+/** @brief Implements the load detector configs operation. */
 bool PersistentConfig::loadDetectorConfigs()
 {
     bool success = true;
@@ -411,6 +426,7 @@ bool PersistentConfig::saveSensorLC(uint8_t sensor, const ChannelLC &lc)
     return true;
 }
 
+/** @brief Implements the load sensor lc operation. */
 bool PersistentConfig::loadSensorLC(uint8_t sensor, ChannelLC &lc)
 {
     if (!initialized)
@@ -465,6 +481,7 @@ bool PersistentConfig::saveLoopConfig(uint8_t idx, const LoopConfig &cfg)
     return setString(key, buf);
 }
 
+/** @brief Implements the load loop config operation. */
 bool PersistentConfig::loadLoopConfig(uint8_t idx, LoopConfig &cfg)
 {
     if (!initialized)
@@ -515,6 +532,7 @@ bool PersistentConfig::loadLoopConfig(uint8_t idx, LoopConfig &cfg)
     return true;
 }
 
+/** @brief Implements the save all loop configs operation. */
 bool PersistentConfig::saveAllLoopConfigs()
 {
     bool success = true;
@@ -523,6 +541,7 @@ bool PersistentConfig::saveAllLoopConfigs()
     return success;
 }
 
+/** @brief Implements the load all loop configs operation. */
 bool PersistentConfig::loadAllLoopConfigs()
 {
     bool success = true;
@@ -558,6 +577,7 @@ bool PersistentConfig::saveTrafficRules()
     return setString("traffic_rules", buf);
 }
 
+/** @brief Implements the load traffic rules operation. */
 bool PersistentConfig::loadTrafficRules()
 {
     if (!initialized)
@@ -602,6 +622,7 @@ bool PersistentConfig::loadTrafficRules()
     return true;
 }
 
+/** @brief Implements the save report config operation. */
 bool PersistentConfig::saveReportConfig()
 {
     if (!initialized)
@@ -616,6 +637,7 @@ bool PersistentConfig::saveReportConfig()
     return setString("report_cfg", buf);
 }
 
+/** @brief Implements the load report config operation. */
 bool PersistentConfig::loadReportConfig()
 {
     if (!initialized)
@@ -691,6 +713,7 @@ bool PersistentConfig::saveLoopGeometry()
     return setString("loop_geometry", buf);
 }
 
+/** @brief Implements the load loop geometry operation. */
 bool PersistentConfig::loadLoopGeometry()
 {
     if (!initialized)
@@ -794,6 +817,7 @@ bool PersistentConfig::saveSmsContacts(const char *joined)
     return setString("sms_contacts", joined);
 }
 
+/** @brief Implements the load sms contacts operation. */
 bool PersistentConfig::loadSmsContacts(char *out, size_t maxLen)
 {
     if (!out || maxLen == 0) return false;
@@ -820,6 +844,7 @@ bool PersistentConfig::saveAllConfigs()
     return success;
 }
 
+/** @brief Implements the load all configs operation. */
 bool PersistentConfig::loadAllConfigs()
 {
     if (!initialized)

@@ -1,3 +1,4 @@
+/** Public interface and data declarations for SmsManager. */
 // ============================================================
 // SmsManager.h  —  Outgoing + incoming SMS control
 // ============================================================

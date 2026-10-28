@@ -22,6 +22,7 @@ bool lteGprsConnected = false;
 static volatile bool  s_otaModemExclusive = false;
 static TaskHandle_t   s_otaOwnerTask      = nullptr;
 
+/** @brief Implements the ota set modem exclusive operation. */
 void otaSetModemExclusive(bool exclusive, TaskHandle_t ownerTask)
 {
   s_otaModemExclusive = exclusive;
@@ -29,16 +30,19 @@ void otaSetModemExclusive(bool exclusive, TaskHandle_t ownerTask)
   Serial.printf("[LTE] OTA exclusive %s\n", exclusive ? "ON — all modem tasks paused" : "OFF — modem tasks resumed");
 }
 
+/** @brief Implements the ota is modem exclusive operation. */
 bool otaIsModemExclusive()
 {
   return s_otaModemExclusive;
 }
 
+/** @brief Implements the modem mutex ready operation. */
 bool modemMutexReady()
 {
   return modemMutex != nullptr;
 }
 
+/** @brief Implements the take modem operation. */
 bool takeModem(uint32_t timeoutMs)
 {
   if (s_otaModemExclusive && xTaskGetCurrentTaskHandle() != s_otaOwnerTask)
@@ -60,6 +64,7 @@ bool takeModem(uint32_t timeoutMs)
   return true;
 }
 
+/** @brief Implements the give modem operation. */
 void giveModem()
 {
   if (modemMutex)
@@ -83,6 +88,7 @@ void modemMutexInit()
   }
 }
 
+/** @brief Implements the print lte status operation. */
 static void printLteStatus()
 {
   if (!takeModem(5000))
@@ -102,6 +108,7 @@ static void printLteStatus()
   giveModem();
 }
 
+/** @brief Implements the print lte info operation. */
 static void printLteInfo()
 {
   if (!takeModem(5000))
@@ -120,6 +127,7 @@ static void printLteInfo()
   giveModem();
 }
 
+/** @brief Implements the init ec200u operation. */
 static bool initEc200u()
 {
   if (!modem.testAT(10000L))
@@ -199,6 +207,7 @@ static void softResetDataConnection()
                            : "[LTE] Data connection still DOWN");
 }
 
+/** @brief Implements the task lteinit operation. */
 void taskLTEInit(void *)
 {
   Serial.println("\n[LTE] Starting TinyGSM initialization...");
@@ -279,6 +288,7 @@ void taskLTEInit(void *)
   vTaskDelete(nullptr);
 }
 
+/** @brief Implements the task ltestatus monitor operation. */
 void taskLTEStatusMonitor(void *)
 {
   TickType_t wake = xTaskGetTickCount();
@@ -369,6 +379,7 @@ void taskLTEStatusMonitor(void *)
   }
 }
 
+/** @brief Implements the task ltecommand console operation. */
 void taskLTECommandConsole(void *)
 {
   while (true)
@@ -397,14 +408,17 @@ void taskLTECommandConsole(void *)
         Serial.println("[LTE] Modem busy");
       }
     }
+/** @brief Implements the if operation. */
     else if (line == "LTE_STATUS")
     {
       printLteStatus();
     }
+/** @brief Implements the if operation. */
     else if (line == "LTE_INFO")
     {
       printLteInfo();
     }
+/** @brief Implements the if operation. */
     else if (line == "HELP_LTE")
     {
       Serial.println("\nLTE Commands:");
@@ -424,6 +438,7 @@ static volatile GnssState s_gnssState      = GnssState::OFF;
 static volatile uint32_t  s_gnssLastReqMs  = 0;
 static GnssFix            s_gnssLastFix    = {};
 
+/** @brief Implements the gnss init operation. */
 void gnssInit()
 {
   s_gnssState     = GnssState::OFF;
@@ -431,12 +446,15 @@ void gnssInit()
   memset(&s_gnssLastFix, 0, sizeof(s_gnssLastFix));
 }
 
+/** @brief Implements the gnss get state operation. */
 GnssState gnssGetState()             { return s_gnssState; }
+/** @brief Implements the gnss get last request ms operation. */
 uint32_t  gnssGetLastRequestMs()     { return s_gnssLastReqMs; }
 const GnssFix &gnssGetLastFix()      { return s_gnssLastFix; }
 
 static const uint32_t GNSS_FIX_TIMEOUT_MS = 8000UL;
 
+/** @brief Implements the gnss format utc timestamp operation. */
 static void gnssFormatUtcTimestamp(char *buf, size_t len)
 {
   time_t now = time(nullptr);
@@ -452,6 +470,7 @@ static void gnssFormatUtcTimestamp(char *buf, size_t len)
   }
 }
 
+/** @brief Implements the gnss get fix operation. */
 bool gnssGetFix(GnssFix &out)
 {
   out = {};
@@ -534,6 +553,7 @@ bool gnssGetFix(GnssFix &out)
   return true;
 }
 
+/** @brief Implements the gnss shutdown operation. */
 void gnssShutdown()
 {
   if (s_gnssState == GnssState::OFF) return;
@@ -546,6 +566,7 @@ void gnssShutdown()
   s_gnssState = GnssState::OFF;
 }
 
+/** @brief Implements the task gnss idle watcher operation. */
 void taskGnssIdleWatcher(void *)
 {
   Serial.println("[GNSS] Idle watcher started");

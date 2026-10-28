@@ -23,6 +23,7 @@ void wsSend(const char *msg)
   }
 }
 
+/** @brief Implements the send combined web socket data operation. */
 void sendCombinedWebSocketData(const SensorDataSnapshot &data)
 {
   static char buffer[512];
@@ -88,6 +89,7 @@ void formatLoopChannelId(uint8_t sensor, uint8_t ch, char *out, size_t outSize)
   snprintf(out, outSize, "S%dC%d", sensor + 1, ch);
 }
 
+/** @brief Implements the is channel in enabled speed pair operation. */
 bool isChannelInEnabledSpeedPair(const char *channelId)
 {
   for (uint8_t i = 0; i < SPEED_PAIR_COUNT; i++)
@@ -104,6 +106,7 @@ bool isChannelInEnabledSpeedPair(const char *channelId)
   return false;
 }
 
+/** @brief Implements the refresh detector loop modes operation. */
 void refreshDetectorLoopModes()
 {
   for (int s = 0; s < 2; s++)
@@ -139,6 +142,7 @@ void applySpeedPairConfig(uint8_t idx, bool enabled, float distance,
   refreshDetectorLoopModes();
 }
 
+/** @brief Implements the send speed pair config operation. */
 void sendSpeedPairConfig(IReplyChannel &reply, uint8_t num, uint8_t idx)
 {
   if (idx >= SPEED_PAIR_COUNT)
@@ -162,12 +166,14 @@ void sendSpeedPairConfig(IReplyChannel &reply, uint8_t num, uint8_t idx)
   reply.send(num, msg);
 }
 
+/** @brief Implements the send all speed pair configs operation. */
 void sendAllSpeedPairConfigs(IReplyChannel &reply, uint8_t num)
 {
   for (uint8_t i = 0; i < SPEED_PAIR_COUNT; i++)
     sendSpeedPairConfig(reply, num, i);
 }
 
+/** @brief Implements the send all speed results operation. */
 void sendAllSpeedResults(IReplyChannel &reply, uint8_t num)
 {
   for (uint8_t i = 0; i < SPEED_PAIR_COUNT; i++)

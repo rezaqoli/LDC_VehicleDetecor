@@ -5,6 +5,8 @@
 #include "MqttHandler.h" // Include the new header
 #include "config.h"
 
+#include "VehicleRF.h"
+#include <math.h>
 // ============================================================
 // Feature flag
 // ============================================================
@@ -14,6 +16,7 @@ bool send_full_event_features = true;
 // Constructor
 // ============================================================
 VehicleDetector::VehicleDetector(const char *id, DetectorConfig cfg)
+/** @brief Implements the cfg  operation. */
     : cfg_(cfg)
 {
     strncpy(id_, id, sizeof(id_) - 1);
@@ -48,26 +51,38 @@ void VehicleDetector::setConfig(const DetectorConfig &c)
         effective_absolute_min_dev_ = cfg_.absolute_min_dev;
     }
 }
+/** @brief Implements the get config operation. */
 DetectorConfig VehicleDetector::getConfig() const { return cfg_; }
+/** @brief Implements the set dual loop mode operation. */
 void VehicleDetector::setDualLoopMode(bool enabled) { dual_loop_mode_ = enabled; }
+/** @brief Implements the is dual loop mode operation. */
 bool VehicleDetector::isDualLoopMode() const { return dual_loop_mode_; }
 
+/** @brief Implements the baseline operation. */
 float VehicleDetector::baseline() const { return calibrator_.baseline(); }
 const char *VehicleDetector::id() const { return id_; }
+/** @brief Implements the noise std operation. */
 float VehicleDetector::noiseStd() const { return calibrator_.noiseStd(); }
+/** @brief Implements the noise rms operation. */
 float VehicleDetector::noiseRms() const { return calibrator_.noiseRms(); }
+/** @brief Implements the noise percent operation. */
 float VehicleDetector::noisePercent() const
 {
     return calibrator_.noisePercent();
 }
+/** @brief Implements the current anomaly operation. */
 float VehicleDetector::currentAnomaly() const { return current_anomaly_; }
+/** @brief Implements the activity suspected operation. */
 bool VehicleDetector::activitySuspected() const { return activity_suspected_ || state_ == DetectorState::IN_EVENT; }
+/** @brief Implements the note invalid sample operation. */
 void VehicleDetector::noteInvalidSample(uint32_t now_ms) { calibrator_.onInvalidSample(now_ms); }
+/** @brief Implements the set auto reanchor enabled operation. */
 void VehicleDetector::setAutoReanchorEnabled(bool enabled)
 {
     cfg_.auto_reanchor_enabled = enabled;
     calibrator_.setAutoReanchorEnabled(enabled);
 }
+/** @brief Implements the auto reanchor enabled operation. */
 bool VehicleDetector::autoReanchorEnabled() const { return calibrator_.autoReanchorEnabled(); }
 
 // ============================================================
@@ -75,10 +90,15 @@ bool VehicleDetector::autoReanchorEnabled() const { return calibrator_.autoReanc
 // ============================================================
 AutoCalibrator &VehicleDetector::calibrator() { return calibrator_; }
 const AutoCalibrator &VehicleDetector::calibrator() const { return calibrator_; }
+/** @brief Implements the confidence operation. */
 float VehicleDetector::confidence() const { return calibrator_.confidence(); }
+/** @brief Implements the drift score operation. */
 float VehicleDetector::driftScore() const { return calibrator_.driftScore(); }
+/** @brief Implements the health operation. */
 SensorHealth VehicleDetector::health() const { return calibrator_.health(); }
+/** @brief Implements the build calib status operation. */
 void VehicleDetector::buildCalibStatus(char *buf, size_t bufSize) const { calibrator_.buildStatusString(buf, bufSize); }
+/** @brief Implements the build detailed calib status operation. */
 void VehicleDetector::buildDetailedCalibStatus(char *buf, size_t bufSize) const { calibrator_.buildDetailedStatusString(buf, bufSize); }
 
 // ============================================================
@@ -91,6 +111,7 @@ void VehicleDetector::startCalibration()
         reset_state(DetectorState::CALIBRATING);
 }
 
+/** @brief Implements the finish calibration operation. */
 void VehicleDetector::finishCalibration()
 {
     baseline_ = (float)calib_mean_;
@@ -185,6 +206,7 @@ float VehicleDetector::clampf(float v, float lo, float hi)
     return v;
 }
 
+/** @brief Implements the smooth input operation. */
 float VehicleDetector::smoothInput(float val)
 {
     if (fabsf(filtered_val_) < 1e-6f)
@@ -198,6 +220,7 @@ float VehicleDetector::smoothInput(float val)
     return filtered_val_;
 }
 
+/** @brief Implements the reset filter history operation. */
 void VehicleDetector::resetFilterHistory(float seed)
 {
     filtered_val_ = seed;
@@ -206,6 +229,7 @@ void VehicleDetector::resetFilterHistory(float seed)
     reset_entry_tracking();
 }
 
+/** @brief Implements the sync calibration operation. */
 void VehicleDetector::syncCalibration(CalibrationUpdate update, uint32_t now_ms)
 {
     if (update == CalibrationUpdate::REJECTED)
@@ -252,6 +276,7 @@ void VehicleDetector::syncCalibration(CalibrationUpdate update, uint32_t now_ms)
     }
 }
 
+/** @brief Implements the reset state operation. */
 void VehicleDetector::reset_state(DetectorState s)
 {
     state_ = s;
@@ -274,6 +299,7 @@ void VehicleDetector::reset_state(DetectorState s)
     reset_entry_tracking();
 }
 
+/** @brief Implements the reset entry tracking operation. */
 void VehicleDetector::reset_entry_tracking()
 {
     derivative_initialized_ = false;
@@ -381,6 +407,7 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
                               dev >= effective_absolute_min_dev_;
             enter_condition = fast_entry || slow_entry;
         }
+/** @brief Implements the if operation. */
         else if (!derivative_initialized_)
         {
             // The first filtered sample only initializes the differentiator;
@@ -431,6 +458,7 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
                 derivative_candidate_floor_ = derivative_origin_dev_ + 0.25f * net_rise;
                 above_thresh_count_ = 1;
             }
+/** @brief Implements the if operation. */
             else if (derivative_candidate_)
             {
                 // Confirm that the rise did not immediately collapse. The
@@ -542,7 +570,7 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
             state_ = DetectorState::IDLE;
             activity_suspected_ = false;
             extract_features(ts_us, result);
-            classify(result);
+            classifyHybrid(result);
             return true;
         }
 
@@ -553,7 +581,7 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
             state_ = DetectorState::IDLE;
             activity_suspected_ = false;
             extract_features(ts_us, result);
-            classify(result);
+            classifyHybrid(result);
             return true;
         }
         return false;
@@ -812,192 +840,192 @@ void VehicleDetector::classify(EventResult &ev)
 
 
     // // 3. AXLE SPACING (normalized to meters)
-    // if (ev.peak_distance_ms > 0)
-    // {
-    //     float axle_spacing_meters = 0.0f;
+    if (ev.peak_distance_ms > 0)
+    {
+        float axle_spacing_meters = 0.0f;
 
-    //     if (ev.spatial_speed_ms > 1.0f)
-    //     {
-    //         axle_spacing_meters = ev.peak_distance_ms * 0.001f * ev.spatial_speed_ms;
-    //     }
-    //     else
-    //     {
-    //         float assumed_speed_ms = cfg_.default_speed_kmh / 3.6f;
-    //         axle_spacing_meters = ev.peak_distance_ms * 0.001f * assumed_speed_ms;
-    //     }
+        if (ev.spatial_speed_ms > 1.0f)
+        {
+            axle_spacing_meters = ev.peak_distance_ms * 0.001f * ev.spatial_speed_ms;
+        }
+        else
+        {
+            float assumed_speed_ms = cfg_.default_speed_kmh / 3.6f;
+            axle_spacing_meters = ev.peak_distance_ms * 0.001f * assumed_speed_ms;
+        }
 
-    //     if (axle_spacing_meters < 2.5f)
-    //     {
-    //         car += 3;
-    //         pickup += 2;
-    //     }
-    //     else if (axle_spacing_meters < 3.5f)
-    //     {
-    //         pickup += 3;
-    //         van += 2;
-    //         truck_s += 2;
-    //     }
-    //     else if (axle_spacing_meters < 5.0f)
-    //     {
-    //         truck_2 += 4;
-    //         truck_s += 2;
-    //         bus += 2;
-    //     }
-    //     else
-    //     {
-    //         truck_3 += 4;
-    //         truck_4 += 5;
-    //         bus += 3;
-    //     }
-    // }
+        if (axle_spacing_meters < 2.5f)
+        {
+            car += 3;
+            pickup += 2;
+        }
+        else if (axle_spacing_meters < 3.5f)
+        {
+            pickup += 3;
+            van += 2;
+            truck_s += 2;
+        }
+        else if (axle_spacing_meters < 5.0f)
+        {
+            truck_2 += 4;
+            truck_s += 2;
+            bus += 2;
+        }
+        else
+        {
+            truck_3 += 4;
+            truck_4 += 5;
+            bus += 3;
+        }
+    }
 
-    // // 4. CREST FACTOR
-    // if (crest > cfg_.classify_crest_spiky)
-    // {
-    //     motor += 3;
-    //     car += 3;
-    // }
-    // else if (crest > cfg_.classify_crest_broad)
-    // {
-    //     car += 2;
-    //     pickup += 2;
-    //     van += 1;
-    // }
-    // else
-    // {
-    //     bus += 3;
-    //     truck_2 += 2;
-    //     truck_3 += 2;
-    //     truck_4 += 2;
-    //     van += 1;
-    // }
+    // 4. CREST FACTOR
+    if (crest > cfg_.classify_crest_spiky)
+    {
+        motor += 3;
+        car += 3;
+    }
+    else if (crest > cfg_.classify_crest_broad)
+    {
+        car += 2;
+        pickup += 2;
+        van += 1;
+    }
+    else
+    {
+        bus += 3;
+        truck_2 += 2;
+        truck_3 += 2;
+        truck_4 += 2;
+        van += 1;
+    }
 
-    // // 5. SKEWNESS & CoM (symmetry)
-    // if (abs_skew < cfg_.classify_skew_tol && com_norm > cfg_.classify_com_center_min && com_norm < cfg_.classify_com_center_max)
-    // {
-    //     car += 2;
-    //     van += 2;
-    //     bus += 1;
-    // }
-    // else if (abs_skew > cfg_.classify_skew_high || com_norm < cfg_.classify_com_edge_min || com_norm > cfg_.classify_com_edge_max)
-    // {
-    //     pickup += 2;
-    //     truck_2 += 1;
-    //     truck_3 += 1;
-    //     truck_4 += 1;
-    // }
+    // 5. SKEWNESS & CoM (symmetry)
+    if (abs_skew < cfg_.classify_skew_tol && com_norm > cfg_.classify_com_center_min && com_norm < cfg_.classify_com_center_max)
+    {
+        car += 2;
+        van += 2;
+        bus += 1;
+    }
+    else if (abs_skew > cfg_.classify_skew_high || com_norm < cfg_.classify_com_edge_min || com_norm > cfg_.classify_com_edge_max)
+    {
+        pickup += 2;
+        truck_2 += 1;
+        truck_3 += 1;
+        truck_4 += 1;
+    }
 
-    // // 6. RISE TIME
-    // if (ev.rise_ms < cfg_.classify_rise_short_ms)
-    // {
-    //     motor += 3;
-    //     car += 2;
-    // }
-    // else if (ev.rise_ms < cfg_.classify_rise_mid_ms)
-    // {
-    //     car += 2;
-    //     pickup += 2;
-    //     van += 1;
-    // }
-    // else if (ev.rise_ms < cfg_.classify_rise_long_ms)
-    // {
-    //     van += 1;
-    //     bus += 2;
-    //     truck_2 += 2;
-    // }
-    // else
-    // {
-    //     bus += 3;
-    //     truck_3 += 2;
-    //     truck_4 += 2;
-    // }
+    // 6. RISE TIME
+    if (ev.rise_ms < cfg_.classify_rise_short_ms)
+    {
+        motor += 3;
+        car += 2;
+    }
+    else if (ev.rise_ms < cfg_.classify_rise_mid_ms)
+    {
+        car += 2;
+        pickup += 2;
+        van += 1;
+    }
+    else if (ev.rise_ms < cfg_.classify_rise_long_ms)
+    {
+        van += 1;
+        bus += 2;
+        truck_2 += 2;
+    }
+    else
+    {
+        bus += 3;
+        truck_3 += 2;
+        truck_4 += 2;
+    }
 
-    // // 7. ENERGY LEVEL
-    // if (ev.energy < cfg_.classify_energy_low)
-    // {
-    //     motor += 2;
-    //     car += 1;
-    // }
-    // else if (ev.energy < cfg_.classify_energy_mid)
-    // {
-    //     car += 2;
-    //     pickup += 1;
-    //     van += 1;
-    // }
-    // else if (ev.energy < cfg_.classify_energy_high)
-    // {
-    //     pickup += 2;
-    //     van += 2;
-    //     truck_s += 1;
-    // }
-    // else
-    // {
-    //     bus += 2;
-    //     truck_2 += 2;
-    //     truck_3 += 3;
-    //     truck_4 += 3;
-    // }
+    // 7. ENERGY LEVEL
+    if (ev.energy < cfg_.classify_energy_low)
+    {
+        motor += 2;
+        car += 1;
+    }
+    else if (ev.energy < cfg_.classify_energy_mid)
+    {
+        car += 2;
+        pickup += 1;
+        van += 1;
+    }
+    else if (ev.energy < cfg_.classify_energy_high)
+    {
+        pickup += 2;
+        van += 2;
+        truck_s += 1;
+    }
+    else
+    {
+        bus += 2;
+        truck_2 += 2;
+        truck_3 += 3;
+        truck_4 += 3;
+    }
 
-    // // 8. WIDTH RATIO
-    // if (width_ratio < cfg_.classify_width_medium)
-    // {
-    //     motor += 2;
-    //     car += 2;
-    // }
-    // else if (width_ratio < cfg_.classify_width_wide)
-    // {
-    //     car += 2;
-    //     pickup += 2;
-    //     van += 2;
-    //     truck_s += 1;
-    // }
-    // else
-    // {
-    //     bus += 3;
-    //     truck_2 += 2;
-    //     truck_3 += 2;
-    //     truck_4 += 2;
-    // }
+    // 8. WIDTH RATIO
+    if (width_ratio < cfg_.classify_width_medium)
+    {
+        motor += 2;
+        car += 2;
+    }
+    else if (width_ratio < cfg_.classify_width_wide)
+    {
+        car += 2;
+        pickup += 2;
+        van += 2;
+        truck_s += 1;
+    }
+    else
+    {
+        bus += 3;
+        truck_2 += 2;
+        truck_3 += 2;
+        truck_4 += 2;
+    }
 
-    // // 9. ZERO CROSSINGS
-    // if (ev.zero_crossings <= 1)
-    // {
-    //     car += 2;
-    //     motor += 1;
-    // }
-    // else if (ev.zero_crossings <= 3)
-    // {
-    //     pickup += 2;
-    //     van += 2;
-    //     truck_s += 1;
-    // }
-    // else if (ev.zero_crossings <= 6)
-    // {
-    //     truck_2 += 3;
-    //     truck_s += 1;
-    //     van += 1;
-    // }
-    // else
-    // {
-    //     truck_3 += 3;
-    //     truck_4 += 4;
-    //     bus += 2;
-    // }
+    // 9. ZERO CROSSINGS
+    if (ev.zero_crossings <= 1)
+    {
+        car += 2;
+        motor += 1;
+    }
+    else if (ev.zero_crossings <= 3)
+    {
+        pickup += 2;
+        van += 2;
+        truck_s += 1;
+    }
+    else if (ev.zero_crossings <= 6)
+    {
+        truck_2 += 3;
+        truck_s += 1;
+        van += 1;
+    }
+    else
+    {
+        truck_3 += 3;
+        truck_4 += 4;
+        bus += 2;
+    }
 
-    // // 10. FRONT ENERGY RATIO
-    // if (ev.front_energy_ratio < 0.4f || ev.front_energy_ratio > 0.6f)
-    // {
-    //     truck_2 += 1;
-    //     truck_3 += 1;
-    //     truck_4 += 1;
-    //     pickup += 1;
-    // }
-    // else
-    // {
-    //     car += 1;
-    //     van += 1;
-    //     bus += 1;
-    // }
+    // 10. FRONT ENERGY RATIO
+    if (ev.front_energy_ratio < 0.4f || ev.front_energy_ratio > 0.6f)
+    {
+        truck_2 += 1;
+        truck_3 += 1;
+        truck_4 += 1;
+        pickup += 1;
+    }
+    else
+    {
+        car += 1;
+        van += 1;
+        bus += 1;
+    }
 
 
     // 2. NUM PEAKS (axle count proxy)
@@ -1011,6 +1039,7 @@ void VehicleDetector::classify(EventResult &ev)
         bus     +=2;
         truck_2 = truck_3 = truck_4 = 0;
     }
+/** @brief Implements the if operation. */
     else if (peaks == 2)
     {
         //car += 2;
@@ -1021,6 +1050,7 @@ void VehicleDetector::classify(EventResult &ev)
         truck_2 += 8;
         truck_3 += 5;
     }
+/** @brief Implements the if operation. */
     else if (peaks == 3)
     {
         motor = car = pickup = van = truck_s = 0;
@@ -1031,6 +1061,7 @@ void VehicleDetector::classify(EventResult &ev)
         truck_3 += 10;
         truck_4 += 8;
     }
+/** @brief Implements the if operation. */
     else if (peaks == 4)
     {
         motor = car = pickup = van = truck_s = 0;
@@ -1062,6 +1093,7 @@ void VehicleDetector::classify(EventResult &ev)
             truck_2= 0;
 
         }
+/** @brief Implements the if operation. */
         else if (len < cfg_.car_max_len)
         {
             car += 10;
@@ -1075,6 +1107,7 @@ void VehicleDetector::classify(EventResult &ev)
             truck_3= 0;
             truck_2= 0;
         }
+/** @brief Implements the if operation. */
         else if (len < cfg_.pickup_max_len)
         {
             motor   = 0;
@@ -1086,6 +1119,7 @@ void VehicleDetector::classify(EventResult &ev)
             car += 2;
             van += 1;
         }
+/** @brief Implements the if operation. */
         else if (len < cfg_.van_max_len)
         {
             motor   = 0;
@@ -1099,6 +1133,7 @@ void VehicleDetector::classify(EventResult &ev)
             bus += 1;
             truck_s += 5;
         }
+/** @brief Implements the if operation. */
         else if (len < cfg_.truck_s_max_len)
         {
             motor   = 0;
@@ -1108,6 +1143,7 @@ void VehicleDetector::classify(EventResult &ev)
             truck_2 += 8;
             bus += 8;
         }
+/** @brief Implements the if operation. */
         else if (len < cfg_.truck_2_max_len)
         {
             motor   = 0;
@@ -1119,6 +1155,7 @@ void VehicleDetector::classify(EventResult &ev)
             truck_3 += 8;
             bus += 8;
         }
+/** @brief Implements the if operation. */
         else if (len < cfg_.truck_3_max_len)
         {
             motor = car = pickup = truck_s  = 0;
@@ -1155,15 +1192,172 @@ void VehicleDetector::classify(EventResult &ev)
     ev.vehicle_class[sizeof(ev.vehicle_class) - 1] = '\0';
 }
 
+static int predictVehicleML(const EventResult &ev,
+                            float probabilities[VehicleRF::kNumClasses])
+{
+    const float features[VehicleRF::kNumFeatures] = {
+        ev.duration_ms, ev.peak_dev, ev.energy, ev.area,
+        (float)ev.width_half_max, ev.rise_ms, ev.decay_ms,
+        ev.mean_dev, ev.std_dev, (float)ev.num_peaks,
+        ev.max_slope, ev.com_idx, ev.crest_factor,
+        ev.skewness, ev.kurtosis
+    };
+
+    if (ev.duration_ms <= 0.0f)
+        return -1;
+
+    return VehicleRF::predict(features, probabilities);
+}
+
+static void copyVehicleClass(EventResult &ev, const char *label)
+{
+    if (!label)
+        label = "Unknown";
+    strncpy(ev.vehicle_class, label, sizeof(ev.vehicle_class) - 1);
+    ev.vehicle_class[sizeof(ev.vehicle_class) - 1] = '\0';
+}
+
+static bool mlAndRuleAgree(const char *ruleLabel, const char *mlLabel)
+{
+    if (!ruleLabel || !mlLabel)
+        return false;
+
+    if (strcmp(ruleLabel, mlLabel) == 0)
+        return true;
+
+    // The trained forest deliberately combines classes where the available
+    // loop features cannot reliably separate them. Preserve the more precise
+    // rule-based label when it belongs to the ML model's combined group.
+    if (strcmp(mlLabel, "Bus+Truck3") == 0)
+        return strcmp(ruleLabel, "Bus") == 0 || strcmp(ruleLabel, "Truck3") == 0;
+
+    if (strcmp(mlLabel, "Van+TruckS") == 0)
+        return strcmp(ruleLabel, "Van") == 0 || strcmp(ruleLabel, "TruckS") == 0;
+
+    return false;
+}
+
+static bool ruleResultIsAmbiguous(const VehicleDetector &detector,
+                                  const EventResult &ev)
+{
+    if (!isfinite(ev.estimated_length_m) || ev.estimated_length_m <= 0.0f)
+        return true;
+
+    // Length is the strongest rule-based feature. Treat a result close to a
+    // configured boundary as uncertain because sensor noise can move it to
+    // either side of the bucket.
+    const float len = ev.estimated_length_m;
+    const float boundaries[] = {
+        detector.getConfig().motor_max_len,
+        detector.getConfig().car_max_len,
+        detector.getConfig().pickup_max_len,
+        detector.getConfig().van_max_len,
+        detector.getConfig().truck_s_max_len,
+        detector.getConfig().truck_2_max_len,
+        detector.getConfig().truck_3_max_len
+    };
+
+    for (float boundary : boundaries)
+    {
+        const float margin = fmaxf(0.25f, boundary * 0.08f);
+        if (fabsf(len - boundary) <= margin)
+            return true;
+    }
+
+    // A missing/invalid peak count means the rule classifier has less shape
+    // evidence and ML may provide a useful independent tie-breaker.
+    return ev.num_peaks <= 0;
+}
+
+static const char *resolveMLLabel(const VehicleDetector &detector,
+                                  const EventResult &ev,
+                                  const char *mlLabel)
+{
+    if (!mlLabel)
+        return "Unknown";
+
+    if (strcmp(mlLabel, "Bus+Truck3") == 0)
+    {
+        if (!isfinite(ev.estimated_length_m) || ev.estimated_length_m <= 0.0f)
+            return nullptr;
+        if (ev.estimated_length_m >= detector.getConfig().bus_max_len)
+            return "Bus";
+        return "Truck3";
+    }
+
+    if (strcmp(mlLabel, "Van+TruckS") == 0)
+    {
+        if (!isfinite(ev.estimated_length_m) || ev.estimated_length_m <= 0.0f)
+            return nullptr;
+        if (ev.estimated_length_m >= detector.getConfig().truck_s_max_len)
+            return "TruckS";
+        return "Van";
+    }
+
+    return mlLabel;
+}
+
+/** @brief Implements the ML-only classification operation. */
+void VehicleDetector::classifyML(EventResult &ev)
+{
+    float probabilities[VehicleRF::kNumClasses] = {};
+    const int prediction = predictVehicleML(ev, probabilities);
+    copyVehicleClass(ev, VehicleRF::className(prediction));
+}
+
+/**
+ * Rule-first hybrid classifier.
+ *
+ * The hand-tuned classifier remains the authority for normal, well-separated
+ * events. The random forest is evaluated on the same event features and can
+ * correct only an ambiguous rule result when its vote confidence is high.
+ * This avoids allowing a noisy ML prediction to override reliable measured
+ * length/shape rules while still using ML at bucket boundaries and when rule
+ * evidence is incomplete.
+ */
+void VehicleDetector::classifyHybrid(EventResult &ev)
+{
+    EventResult ruleEvent = ev;
+    classify(ruleEvent);
+    char ruleLabel[sizeof(ruleEvent.vehicle_class)] = {};
+    strncpy(ruleLabel, ruleEvent.vehicle_class,
+            sizeof(ruleLabel) - 1);
+
+    float probabilities[VehicleRF::kNumClasses] = {};
+    const int prediction = predictVehicleML(ev, probabilities);
+    const char *mlLabel = VehicleRF::className(prediction);
+
+    // Rule-based classification is the default and remains the output when
+    // the ML model is invalid, uncertain, or agrees with the rule result.
+    copyVehicleClass(ev, ruleLabel);
+    if (prediction < 0 || mlAndRuleAgree(ruleLabel, mlLabel))
+        return;
+
+    float mlConfidence = 0.0f;
+    for (float probability : probabilities)
+        mlConfidence = fmaxf(mlConfidence, probability);
+
+    static constexpr float kHighMLConfidence = 0.72f;
+    if (mlConfidence < kHighMLConfidence ||
+        !ruleResultIsAmbiguous(*this, ev))
+        return;
+
+    const char *resolvedMLLabel = resolveMLLabel(*this, ev, mlLabel);
+    if (resolvedMLLabel)
+        copyVehicleClass(ev, resolvedMLLabel);
+}
+
+/** @brief Implements the reclassify operation. */
 void VehicleDetector::reclassify(EventResult &ev)
 {
-    classify(ev);
+    classifyHybrid(ev);
 }
 
 // ============================================================
 // Utility Functions
 // ============================================================
 
+/** @brief Implements the send full features operation. */
 void send_full_features(const EventResult &ev, void (*wsCallback)(const char *))
 {
     char msg[1024];
@@ -1215,6 +1409,7 @@ void send_full_features(const EventResult &ev, void (*wsCallback)(const char *))
     Serial.println(msg);
 }
 
+/** @brief Implements the report event operation. */
 void reportEvent(const EventResult &ev, void (*wsCallback)(const char *))
 {
     if (send_full_event_features)

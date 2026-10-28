@@ -1,3 +1,4 @@
+/** Public interface and data declarations for LoopGeometry. */
 #pragma once
 
 #include <Arduino.h>

@@ -1,3 +1,4 @@
+/** Public interface and data declarations for PersistentConfig. */
 // PersistentConfig.h
 #pragma once
 #include <Arduino.h>

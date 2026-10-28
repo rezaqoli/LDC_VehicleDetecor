@@ -1,3 +1,4 @@
+/** Public interface and data declarations for VehicleDetector. */
 // ============================================================
 // VehicleDetector.h  —  v5.3 (Auto-Calibration Enabled)
 // Declaration-only header; implementation in VehicleDetector.cpp
@@ -188,6 +189,7 @@ public:
 
     void reclassify(EventResult &ev);
     void classify(EventResult &ev);
+    void classifyML(EventResult &ev);
     void recalcThresholds();
 
     // Auto-calibration accessors

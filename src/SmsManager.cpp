@@ -29,6 +29,7 @@ static volatile uint32_t s_sentCount  = 0;
 static volatile uint32_t s_rcvdCount  = 0;
 static volatile uint32_t s_unauthCount = 0;
 
+/** @brief Implements the sms init operation. */
 void smsInit()
 {
   memset(s_contacts, 0, sizeof(s_contacts));
@@ -82,6 +83,7 @@ void smsInit()
                 (unsigned)strlen(s_pin), (unsigned)smsContactCount());
 }
 
+/** @brief Implements the sms contact count operation. */
 size_t smsContactCount()
 {
   size_t n = 0;
@@ -89,6 +91,7 @@ size_t smsContactCount()
   return n;
 }
 
+/** @brief Implements the sms is allowed operation. */
 bool smsIsAllowed(const char *number)
 {
   if (!number) return false;
@@ -100,6 +103,7 @@ bool smsIsAllowed(const char *number)
   return false;
 }
 
+/** @brief Implements the sms check pin operation. */
 bool smsCheckPin(const char *body)
 {
   if (!body) return false;
@@ -109,6 +113,7 @@ bool smsCheckPin(const char *body)
   return false;
 }
 
+/** @brief Implements the persist contacts operation. */
 static void persistContacts()
 {
   char joined[256] = "";
@@ -121,6 +126,7 @@ static void persistContacts()
   PersistentConfig::saveSmsContacts(joined);
 }
 
+/** @brief Implements the sms add contact operation. */
 bool smsAddContact(const char *number)
 {
   if (!number || !*number) return false;
@@ -143,6 +149,7 @@ bool smsAddContact(const char *number)
   return false;  // full
 }
 
+/** @brief Implements the sms del contact operation. */
 bool smsDelContact(const char *number)
 {
   if (!number) return false;
@@ -159,14 +166,18 @@ bool smsDelContact(const char *number)
   return false;
 }
 
+/** @brief Implements the sms clear contacts operation. */
 void smsClearContacts()
 {
   for (int i = 0; i < SMS_MAX_CONTACTS; i++) s_contacts[i].enabled = false;
   persistContacts();
 }
 
+/** @brief Implements the sms sent count operation. */
 uint32_t smsSentCount()        { return s_sentCount; }
+/** @brief Implements the sms rcvd count operation. */
 uint32_t smsRcvdCount()        { return s_rcvdCount; }
+/** @brief Implements the sms unauthorized count operation. */
 uint32_t smsUnauthorizedCount(){ return s_unauthCount; }
 const char *smsLastSender()    { return s_lastSender; }
 const char *smsLastBody()      { return s_lastBody; }
@@ -183,6 +194,7 @@ const char *smsGetContact(size_t index)
   return nullptr;
 }
 
+/** @brief Implements the sms send operation. */
 bool smsSend(const char *number, const char *text)
 {
   if (!number || !text) return false;
@@ -256,6 +268,7 @@ static bool readSmsAt(uint8_t index, char *outSender, size_t senderLen,
   return true;
 }
 
+/** @brief Implements the delete sms at operation. */
 static void deleteSmsAt(uint8_t index)
 {
   if (!takeModem(5000)) return;
@@ -264,6 +277,7 @@ static void deleteSmsAt(uint8_t index)
   giveModem();
 }
 
+/** @brief Implements the count inbox operation. */
 static uint8_t countInbox()
 {
   // Returns number of messages currently in storage.
@@ -327,12 +341,14 @@ static void handleSmsCommand(const char *sender, const char *body)
     mqttPublishEvent("DETECTION|paused:1|by:sms");
     smsSend(sender, "Detection PAUSED");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "START" || cmd == "RESUME")
   {
     detectionSetPaused(false);
     mqttPublishEvent("DETECTION|paused:0|by:sms");
     smsSend(sender, "Detection RESUMED");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "STATUS")
   {
     char msg[160];
@@ -344,6 +360,7 @@ static void handleSmsCommand(const char *sender, const char *body)
              detectionIsPaused() ? "1" : "0");
     smsSend(sender, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_POWER")
   {
     const PowerReadings &p = powerMonitorGet();
@@ -352,6 +369,7 @@ static void handleSmsCommand(const char *sender, const char *body)
              p.battery_v, p.solar_v, p.battery_low ? "LOW" : "OK");
     smsSend(sender, msg);
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_GPS")
   {
     GnssFix fix;
@@ -369,12 +387,14 @@ static void handleSmsCommand(const char *sender, const char *body)
       smsSend(sender, "No GPS fix yet");
     }
   }
+/** @brief Implements the if operation. */
   else if (cmd == "GET_TIME")
   {
     char iso[40] = "";
     if (isTimeSynced()) formatIsoTime(iso, sizeof(iso), 0);
     smsSend(sender, iso[0] ? iso : "Time not synced");
   }
+/** @brief Implements the if operation. */
   else if (cmd == "SAVE_ALL")
   {
     PersistentConfig::saveAllConfigs();
@@ -387,6 +407,7 @@ static void handleSmsCommand(const char *sender, const char *body)
   }
 }
 
+/** @brief Implements the task sms service operation. */
 void taskSmsService(void *)
 {
   Serial.println("[SMS] Service task started");

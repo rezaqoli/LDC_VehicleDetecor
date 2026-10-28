@@ -1,3 +1,4 @@
+/** Public interface and data declarations for Hal. */
 // ============================================================
 // Hal.h  —  Thin hardware abstraction for host tests
 // ============================================================

@@ -8,6 +8,7 @@ LoopGeometryManager g_loopGeometry;
 // Constructor
 // ============================================================
 LoopGeometryManager::LoopGeometryManager()
+/** @brief Implements the loop count  operation. */
     : loop_count_(0)
 {
     reset();
@@ -74,12 +75,14 @@ void LoopGeometryManager::setLoop(uint8_t index, const LoopGeometry &loop)
         loop_count_ = index + 1;
 }
 
+/** @brief Implements the get loop operation. */
 LoopGeometry LoopGeometryManager::getLoop(uint8_t index) const
 {
     if (index >= MAX_LOOPS) return LoopGeometry();
     return loops_[index];
 }
 
+/** @brief Implements the get loop count operation. */
 uint8_t LoopGeometryManager::getLoopCount() const { return loop_count_; }
 
 // ============================================================
@@ -95,6 +98,7 @@ const LoopGeometry *LoopGeometryManager::findLoop(uint8_t sensor, uint8_t channe
     return nullptr;
 }
 
+/** @brief Implements the find loop index operation. */
 int LoopGeometryManager::findLoopIndex(uint8_t sensor, uint8_t channel) const
 {
     for (int i = 0; i < loop_count_; i++)
@@ -215,12 +219,14 @@ float LoopGeometryManager::distanceBetween(const LoopGeometry &a, const LoopGeom
     return sqrtf(dx * dx + dy * dy);
 }
 
+/** @brief Implements the get loop distance operation. */
 float LoopGeometryManager::getLoopDistance(uint8_t idx1, uint8_t idx2) const
 {
     if (idx1 >= loop_count_ || idx2 >= loop_count_) return 0.0f;
     return distanceBetween(loops_[idx1], loops_[idx2]);
 }
 
+/** @brief Implements the get lane id operation. */
 uint8_t LoopGeometryManager::getLaneId(uint8_t sensor, uint8_t channel) const
 {
     const LoopGeometry *loop = findLoop(sensor, channel);
