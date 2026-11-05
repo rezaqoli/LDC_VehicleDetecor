@@ -629,61 +629,57 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
     ev.rise_ms = (ev_peak_us_ - ev_start_us_) / 1000.0f;
     ev.decay_ms = (end_us - ev_peak_us_) / 1000.0f;
 
-    // float sum = 0, sum_sq = 0;
-    // for (int i = 0; i < n; i++)
-    // {
-    //     sum += signal_[i];
-    //     sum_sq += signal_[i] * signal_[i];
-    // }
-    // ev.mean_dev = sum / n;
-    // ev.energy = sum_sq * 5.0f / 1000.0f;
-    // ev.area = sum * 5.0f / 1000.0f;
+    // Signal features -- the former implementation had these calculations
+    // commented out. They must be populated before shape-based classification.
+    // Assumes fixed 5 ms sampling; update this if the actual sample rate differs.
+    const float dt_seconds = 0.005f;
+    float sum = 0.0f, sum_sq = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        const float x = signal_[i];
+        sum += x;
+        sum_sq += x * x;
+    }
+    ev.mean_dev = n > 0 ? sum / n : 0.0f;
+    ev.energy = sum_sq * dt_seconds;
+    ev.area = sum * dt_seconds;
 
-    // float var = 0;
-    // for (int i = 0; i < n; i++)
-    // {
-    //     float v = signal_[i] - ev.mean_dev;
-    //     var += v * v;
-    // }
-    // ev.std_dev = sqrtf(var / n);
-    // if (ev.std_dev < 1e-6f)
-    //     ev.std_dev = 1e-6f;
+    float var = 0.0f, positive_weight = 0.0f, weighted_position = 0.0f;
+    int zero_crossings = 0;
+    for (int i = 0; i < n; ++i) {
+        const float d = signal_[i] - ev.mean_dev;
+        var += d * d;
+        const float w = fmaxf(0.0f, signal_[i]);
+        positive_weight += w;
+        weighted_position += (float)i * w;
+        if (i > 0 &&
+            (signal_[i - 1] - ev.mean_dev) * d < 0.0f)
+            ++zero_crossings;
+    }
+    ev.std_dev = n > 0 ? sqrtf(fmaxf(var / n, 0.0f)) : 0.0f;
+    ev.zero_crossings = zero_crossings;
+    ev.com_idx = positive_weight > 1e-12f
+                     ? weighted_position / positive_weight : 0.0f;
+    const float rms = n > 0 ? sqrtf(sum_sq / n) : 0.0f;
+    ev.crest_factor = rms > 1e-9f ? ev.peak_dev / rms : 0.0f;
 
-    // float rms = sqrtf(sum_sq / n);
-    // ev.crest_factor = (rms > 1e-9f) ? (ev.peak_dev / rms) : 0.0f;
+    ev.skewness = 0.0f;
+    ev.kurtosis = 0.0f;
+    if (n >= 3 && ev.std_dev > 1e-8f) {
+        float third = 0.0f, fourth = 0.0f;
+        for (int i = 0; i < n; ++i) {
+            const float z = (signal_[i] - ev.mean_dev) / ev.std_dev;
+            const float z2 = z * z;
+            third += z2 * z;
+            fourth += z2 * z2;
+        }
+        ev.skewness = third / n;
+        ev.kurtosis = fourth / n - 3.0f; // excess kurtosis
+    }
 
-    // // --- Skewness, Kurtosis, CoM ---
-    // float sk = 0;
-    // float mass_sum = 0.0f;
-    // float weight_sum = 0.0f;
-    // for (int i = 0; i < n; i++)
-    // {
-    //     float v = signal_[i] - ev.mean_dev;
-    //     float z = v / ev.std_dev;
-    //     sk += z * z * z;
-
-    //     float w = signal_[i] > 0.0f ? signal_[i] : 0.0f;
-    //     weight_sum += w;
-    //     mass_sum += (float)i * w;
-    // }
-    // ev.skewness = sk / n;
-    // ev.kurtosis = 0.0f;
-    // ev.com_idx = (weight_sum > 0.0f) ? (mass_sum / weight_sum) : 0.0f;
-
-    // // --- Zero crossings (relative to mean) ---
-    // ev.zero_crossings = 0;
-    // for (int i = 1; i < n; i++)
-    // {
-    //     if ((signal_[i - 1] - ev.mean_dev) * (signal_[i] - ev.mean_dev) < 0)
-    //         ev.zero_crossings++;
-    // }
-
-    // // --- Front energy ratio ---
-    // float front_sum_sq = 0;
-    // int half_n = n / 2;
-    // for (int i = 0; i < half_n; i++)
-    //     front_sum_sq += signal_[i] * signal_[i];
-    // ev.front_energy_ratio = (sum_sq > 1e-9f) ? (front_sum_sq / sum_sq) : 0.5f;
+    float front_sq = 0.0f;
+    for (int i = 0; i < n / 2; ++i)
+        front_sq += signal_[i] * signal_[i];
+    ev.front_energy_ratio = sum_sq > 1e-12f ? front_sq / sum_sq : 0.0f;
 
     // --- Peak detection & axle distance ---
     const float peak_threshold = ev.peak_dev * cfg_.peak_prominence_ratio;
@@ -788,30 +784,24 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
         // ev.spectral_flatness = geo_mean / arith_mean;
     //}
 
-    // // --- Width at half max ---
-    // float half_peak = ev.peak_dev * 0.5f;
-    // int width_samples = 0;
-    // for (int i = 0; i < n; i++)
-    // {
-    //     if (signal_[i] >= half_peak)
-    //         width_samples++;
-    // }
-    // ev.width_half_max = width_samples;
+    // Width above half of the positive event peak.
+    ev.width_half_max = 0;
+    const float half_peak = ev.peak_dev * 0.5f;
+    if (half_peak > 0.0f) {
+        for (int i = 0; i < n; ++i)
+            if (signal_[i] >= half_peak)
+                ++ev.width_half_max;
+    }
 
-    // // --- Max slope ---
-    // float max_slope = 0;
-    // for (int i = 1; i < n; i++)
-    // {
-    //     float sl = fabsf(signal_[i] - signal_[i - 1]) / 5.0f;
-    //     if (sl > max_slope)
-    //         max_slope = sl;
-    // }
-    // ev.max_slope = max_slope;
-
-    // // --- Anomaly score ---
-    // ev.anomaly_score = (int)((ev.peak_dev / fmaxf(effective_enter_thresh_, 1e-6f)) * 20.0f);
-    // if (ev.anomaly_score > 100)
-    //     ev.anomaly_score = 100;
+    // Maximum absolute adjacent-sample slope, in normalized dev / ms.
+    ev.max_slope = 0.0f;
+    for (int i = 1; i < n; ++i) {
+        const float slope = fabsf(signal_[i] - signal_[i - 1]) / 5.0f;
+        ev.max_slope = fmaxf(ev.max_slope, slope);
+    }
+    ev.anomaly_score = (int)fminf(100.0f,
+        fmaxf(0.0f, ev.peak_dev /
+               fmaxf(effective_enter_thresh_, 1e-6f) * 20.0f));
 
     // --- Length estimation (single loop fallback) ---
     if (n > 1 && !dual_loop_mode_)
@@ -828,368 +818,217 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
 // ============================================================
 void VehicleDetector::classify(EventResult &ev)
 {
-    float len = ev.estimated_length_m;
-    int peaks = ev.num_peaks;
-    float abs_skew = fabsf(ev.skewness);
-    float crest = ev.crest_factor;
-    float width_ratio = (ev.sample_count > 0) ? ((float)ev.width_half_max / (float)ev.sample_count) : 0.0f;
-    float com_norm = (ev.sample_count > 1) ? (ev.com_idx / (float)(ev.sample_count - 1)) : 0.5f;
-    float peak_to_thresh = ev.peak_dev / fmaxf(effective_enter_thresh_, 1e-6f);
+    enum VehicleClass {
+        MOTOR, CAR, PICKUP, VAN, BUS, TRUCK_S, TRUCK_2, TRUCK_3,
+        TRUCK_4, CLASS_COUNT
+    };
 
-    // Score buckets
-    int motor = 0, car = 0, pickup = 0, van = 0, bus = 0;
-    int truck_s = 0, truck_2 = 0, truck_3 = 0, truck_4 = 0;
+    const char *const names[CLASS_COUNT] = {
+        "Motor", "Car", "Pickup", "Van", "Bus", "TruckS",
+        "Truck2", "Truck3", "Truck4+"
+    };
+    float score[CLASS_COUNT] = {};
 
+    // Unknown is a meaningful fallback: do not classify malformed events.
+    const bool validEvent = isfinite(ev.duration_ms) && ev.duration_ms > 0.0f &&
+                            ev.sample_count > 0 && isfinite(ev.peak_dev) &&
+                            ev.peak_dev >= 0.0f;
+    if (!validEvent) {
+        strncpy(ev.vehicle_class, "Unknown", sizeof(ev.vehicle_class) - 1);
+        ev.vehicle_class[sizeof(ev.vehicle_class) - 1] = '\0';
+        return;
+    }
 
-    // // 3. AXLE SPACING (normalized to meters)
-    if (ev.peak_distance_ms > 0)
-    {
-        float axle_spacing_meters = 0.0f;
+    const float len = ev.estimated_length_m;
+    const bool validLength = isfinite(len) && len >= 0.5f && len <= 30.0f;
+    const int peaks = ev.num_peaks;
+    // Single-loop length depends on the *assumed* speed, so trust it less.
+    const float lengthWeight = dual_loop_mode_ ? 1.0f : 0.65f;
 
-        if (ev.spatial_speed_ms > 1.0f)
-        {
-            axle_spacing_meters = ev.peak_distance_ms * 0.001f * ev.spatial_speed_ms;
+    // Smoothly score ranges rather than deleting other classes at each boundary.
+    // Each range has a transitional margin to avoid abrupt label changes.
+    auto addLengthBand = [&](int cls, float lo, float hi,
+                             float points, float margin) {
+        if (!validLength || !isfinite(lo) || !isfinite(hi) ||
+            lo >= hi || margin <= 0.0f) return;
+        float weight = 0.0f;
+        if (len >= lo && len <= hi)
+            weight = 1.0f;
+        else if (len < lo && len >= lo - margin)
+            weight = 1.0f - (lo - len) / margin;
+        else if (len > hi && len <= hi + margin)
+            weight = 1.0f - (len - hi) / margin;
+        if (weight > 0.0f)
+            score[cls] += points * weight * lengthWeight;
+    };
+
+    // Length intervals overlap intentionally. Bus and rigid/articulated trucks
+    // can share the same length; a long bus is NOT automatically Truck4+.
+    addLengthBand(MOTOR,   0.5f, cfg_.motor_max_len,      9.0f, 0.45f);
+    addLengthBand(CAR,     2.5f, cfg_.car_max_len,        9.0f, 0.75f);
+    addLengthBand(PICKUP,  cfg_.car_max_len - 0.5f,
+                           cfg_.pickup_max_len,         8.0f, 0.70f);
+    addLengthBand(VAN,     cfg_.pickup_max_len - 0.1f,
+                           cfg_.van_max_len,            8.0f, 0.90f);
+    addLengthBand(TRUCK_S, cfg_.van_max_len - 0.7f,
+                           cfg_.truck_s_max_len + 0.5f, 7.0f, 1.00f);
+    addLengthBand(TRUCK_2, cfg_.truck_s_max_len - 0.5f,
+                           cfg_.truck_2_max_len + 0.8f, 7.0f, 1.00f);
+    addLengthBand(TRUCK_3, cfg_.truck_2_max_len - 0.6f,
+                           cfg_.truck_3_max_len + 1.0f, 7.0f, 1.10f);
+    // A 4+-axle vehicle can be shorter than 14 m: length is weak evidence.
+    addLengthBand(TRUCK_4, cfg_.truck_s_max_len + 1.0f,
+                           30.0f,                     4.5f, 1.50f);
+    // IMPORTANT: set bus_max_len to about 15.0-15.5m for long coaches.
+    // It is used as a MAXIMUM here, not as a minimum.
+    addLengthBand(BUS,     9.0f, cfg_.bus_max_len,        8.0f, 1.20f);
+
+    // Peaks are NOT an exact axle counter with a single inductive loop.
+    // Keep their weight moderate and never zero out another class.
+    if (peaks == 1) {
+        score[MOTOR] += 1.5f; score[CAR] += 2.0f;
+        score[PICKUP] += 1.0f; score[VAN] += 1.0f;
+        score[BUS] += 2.5f; score[TRUCK_S] += 1.0f;
+        score[TRUCK_2] += 0.7f; score[TRUCK_3] += 0.7f;
+        score[TRUCK_4] += 0.5f;
+    } else if (peaks == 2) {
+        score[CAR] += 0.7f; score[PICKUP] += 1.0f;
+        score[VAN] += 1.5f; score[BUS] += 1.8f;
+        score[TRUCK_S] += 2.0f; score[TRUCK_2] += 2.5f;
+        score[TRUCK_3] += 1.5f; score[TRUCK_4] += 1.0f;
+    } else if (peaks == 3) {
+        score[VAN] += 0.5f; score[BUS] += 2.2f;
+        score[TRUCK_S] += 0.8f; score[TRUCK_2] += 1.8f;
+        score[TRUCK_3] += 3.0f; score[TRUCK_4] += 2.0f;
+    } else if (peaks >= 4) {
+        score[BUS] += 1.0f; score[TRUCK_2] += 0.8f;
+        score[TRUCK_3] += 2.3f; score[TRUCK_4] += 3.5f;
+    }
+
+    // The current extract_features() in the supplied file COMMENTS OUT most
+    // shape features. Do not interpret their default zero as real evidence.
+    // Only use the shape rules after the extractor actually populates them.
+    const bool shapeAvailable = ev.sample_count >= 3 &&
+        isfinite(ev.mean_dev) && isfinite(ev.std_dev) &&
+        isfinite(ev.energy) && ev.std_dev > 1e-8f &&
+        ev.energy > 1e-12f;
+
+    if (shapeAvailable) {
+        const float crest = ev.crest_factor;
+        if (isfinite(crest) && crest > 0.0f) {
+            if (crest > cfg_.classify_crest_spiky) {
+                score[MOTOR] += 1.8f; score[CAR] += 1.6f;
+            } else if (crest > cfg_.classify_crest_broad) {
+                score[CAR] += 0.8f; score[PICKUP] += 1.0f;
+                score[VAN] += 0.8f; score[TRUCK_S] += 0.5f;
+            } else {
+                score[BUS] += 1.0f; score[TRUCK_2] += 0.5f;
+                score[TRUCK_3] += 0.5f; score[TRUCK_4] += 0.5f;
+            }
         }
-        else
-        {
-            float assumed_speed_ms = cfg_.default_speed_kmh / 3.6f;
-            axle_spacing_meters = ev.peak_distance_ms * 0.001f * assumed_speed_ms;
+
+        if (ev.width_half_max > 0 &&
+            (uint32_t)ev.width_half_max <= ev.sample_count) {
+            const float widthRatio = (float)ev.width_half_max /
+                                     (float)ev.sample_count;
+            if (widthRatio < cfg_.classify_width_medium) {
+                score[MOTOR] += 0.9f; score[CAR] += 0.9f;
+            } else if (widthRatio < cfg_.classify_width_wide) {
+                score[CAR] += 0.8f; score[PICKUP] += 1.0f;
+                score[VAN] += 1.0f;
+            } else {
+                score[BUS] += 1.4f; score[TRUCK_2] += 0.5f;
+                score[TRUCK_3] += 0.5f; score[TRUCK_4] += 0.5f;
+            }
         }
 
-        if (axle_spacing_meters < 2.5f)
-        {
-            car += 3;
-            pickup += 2;
+        if (isfinite(ev.skewness) && isfinite(ev.com_idx)) {
+            const float absSkew = fabsf(ev.skewness);
+            const float com = ev.sample_count > 1 ?
+                ev.com_idx / (float)(ev.sample_count - 1) : 0.5f;
+            if (com >= 0.0f && com <= 1.0f) {
+                const bool centered =
+                    com >= cfg_.classify_com_center_min &&
+                    com <= cfg_.classify_com_center_max;
+                const bool edge =
+                    com < cfg_.classify_com_edge_min ||
+                    com > cfg_.classify_com_edge_max;
+                if (absSkew < cfg_.classify_skew_tol && centered) {
+                    score[CAR] += 0.8f; score[VAN] += 0.7f;
+                    score[BUS] += 1.3f;
+                } else if (absSkew > cfg_.classify_skew_high || edge) {
+                    score[PICKUP] += 0.7f; score[TRUCK_2] += 0.6f;
+                    score[TRUCK_3] += 1.0f; score[TRUCK_4] += 1.0f;
+                }
+            }
         }
-        else if (axle_spacing_meters < 3.5f)
-        {
-            pickup += 3;
-            van += 2;
-            truck_s += 2;
+
+        if (isfinite(ev.front_energy_ratio) &&
+            ev.front_energy_ratio > 0.0f &&
+            ev.front_energy_ratio < 1.0f) {
+            const float r = ev.front_energy_ratio;
+            if (r >= 0.40f && r <= 0.60f) {
+                score[BUS] += 1.0f; score[VAN] += 0.4f;
+                score[CAR] += 0.4f;
+            } else {
+                score[TRUCK_2] += 0.5f;
+                score[TRUCK_3] += 0.8f;
+                score[TRUCK_4] += 0.8f;
+            }
         }
-        else if (axle_spacing_meters < 5.0f)
-        {
-            truck_2 += 4;
-            truck_s += 2;
-            bus += 2;
-        }
-        else
-        {
-            truck_3 += 4;
-            truck_4 += 5;
-            bus += 3;
-        }
-    }
 
-    // 4. CREST FACTOR
-    if (crest > cfg_.classify_crest_spiky)
-    {
-        motor += 3;
-        car += 3;
-    }
-    else if (crest > cfg_.classify_crest_broad)
-    {
-        car += 2;
-        pickup += 2;
-        van += 1;
-    }
-    else
-    {
-        bus += 3;
-        truck_2 += 2;
-        truck_3 += 2;
-        truck_4 += 2;
-        van += 1;
-    }
-
-    // 5. SKEWNESS & CoM (symmetry)
-    if (abs_skew < cfg_.classify_skew_tol && com_norm > cfg_.classify_com_center_min && com_norm < cfg_.classify_com_center_max)
-    {
-        car += 2;
-        van += 2;
-        bus += 1;
-    }
-    else if (abs_skew > cfg_.classify_skew_high || com_norm < cfg_.classify_com_edge_min || com_norm > cfg_.classify_com_edge_max)
-    {
-        pickup += 2;
-        truck_2 += 1;
-        truck_3 += 1;
-        truck_4 += 1;
-    }
-
-    // 6. RISE TIME
-    if (ev.rise_ms < cfg_.classify_rise_short_ms)
-    {
-        motor += 3;
-        car += 2;
-    }
-    else if (ev.rise_ms < cfg_.classify_rise_mid_ms)
-    {
-        car += 2;
-        pickup += 2;
-        van += 1;
-    }
-    else if (ev.rise_ms < cfg_.classify_rise_long_ms)
-    {
-        van += 1;
-        bus += 2;
-        truck_2 += 2;
-    }
-    else
-    {
-        bus += 3;
-        truck_3 += 2;
-        truck_4 += 2;
-    }
-
-    // 7. ENERGY LEVEL
-    if (ev.energy < cfg_.classify_energy_low)
-    {
-        motor += 2;
-        car += 1;
-    }
-    else if (ev.energy < cfg_.classify_energy_mid)
-    {
-        car += 2;
-        pickup += 1;
-        van += 1;
-    }
-    else if (ev.energy < cfg_.classify_energy_high)
-    {
-        pickup += 2;
-        van += 2;
-        truck_s += 1;
-    }
-    else
-    {
-        bus += 2;
-        truck_2 += 2;
-        truck_3 += 3;
-        truck_4 += 3;
-    }
-
-    // 8. WIDTH RATIO
-    if (width_ratio < cfg_.classify_width_medium)
-    {
-        motor += 2;
-        car += 2;
-    }
-    else if (width_ratio < cfg_.classify_width_wide)
-    {
-        car += 2;
-        pickup += 2;
-        van += 2;
-        truck_s += 1;
-    }
-    else
-    {
-        bus += 3;
-        truck_2 += 2;
-        truck_3 += 2;
-        truck_4 += 2;
-    }
-
-    // 9. ZERO CROSSINGS
-    if (ev.zero_crossings <= 1)
-    {
-        car += 2;
-        motor += 1;
-    }
-    else if (ev.zero_crossings <= 3)
-    {
-        pickup += 2;
-        van += 2;
-        truck_s += 1;
-    }
-    else if (ev.zero_crossings <= 6)
-    {
-        truck_2 += 3;
-        truck_s += 1;
-        van += 1;
-    }
-    else
-    {
-        truck_3 += 3;
-        truck_4 += 4;
-        bus += 2;
-    }
-
-    // 10. FRONT ENERGY RATIO
-    if (ev.front_energy_ratio < 0.4f || ev.front_energy_ratio > 0.6f)
-    {
-        truck_2 += 1;
-        truck_3 += 1;
-        truck_4 += 1;
-        pickup += 1;
-    }
-    else
-    {
-        car += 1;
-        van += 1;
-        bus += 1;
-    }
-
-
-    // 2. NUM PEAKS (axle count proxy)
-    if (peaks <= 1)
-    {
-        motor += 2;
-        car += 2;
-        van += 2;
-        pickup  += 2;
-        truck_s += 2;
-        bus     +=2;
-        truck_2 = truck_3 = truck_4 = 0;
-    }
-/** @brief Implements the if operation. */
-    else if (peaks == 2)
-    {
-        //car += 2;
-        //pickup += 4;
-        motor = car = pickup = van = 0;
-        van += 3;
-        truck_s += 2;
-        truck_2 += 8;
-        truck_3 += 5;
-    }
-/** @brief Implements the if operation. */
-    else if (peaks == 3)
-    {
-        motor = car = pickup = van = truck_s = 0;
-        truck_2 += 5;
-        truck_s += 3;
-        van += 2;
-        pickup += 1;
-        truck_3 += 10;
-        truck_4 += 8;
-    }
-/** @brief Implements the if operation. */
-    else if (peaks == 4)
-    {
-        motor = car = pickup = van = truck_s = 0;
-        truck_3 += 16;
-        truck_2 += 12;
-        truck_4 += 20;
-        bus += 6;
-    }
-    else
-    {
-        motor = car = pickup = van = truck_s = 0;
-        truck_4 += 20;
-        truck_3 += 20;
-        bus += 6;
-    }
-
-        // 1. LENGTH CLASSIFICATION (heaviest weight)
-    if (len > 0.0f)
-    {
-        if (len < cfg_.motor_max_len)
-        {
-            motor += 8;
-            car += 1;
-            pickup = van = 0;
-            truck_s= 0;
-            bus    = 0;
-            truck_4= 0;
-            truck_3= 0;
-            truck_2= 0;
-
-        }
-/** @brief Implements the if operation. */
-        else if (len < cfg_.car_max_len)
-        {
-            car += 10;
-            pickup += 2;
-            motor += 1;
-
-            van    = 0;
-            truck_s= 0;
-            bus    = 0;
-            truck_4= 0;
-            truck_3= 0;
-            truck_2= 0;
-        }
-/** @brief Implements the if operation. */
-        else if (len < cfg_.pickup_max_len)
-        {
-            motor   = 0;
-            bus    = 0;
-            truck_4= 0;
-            truck_3= 0;
-            truck_2= 0;
-            pickup += 10;
-            car += 2;
-            van += 1;
-        }
-/** @brief Implements the if operation. */
-        else if (len < cfg_.van_max_len)
-        {
-            motor   = 0;
-            car     = 0;
-            bus    = 0;
-            truck_4= 0;
-            truck_3= 0;
-            truck_2= 0;
-            van += 10;
-            pickup += 2;
-            bus += 1;
-            truck_s += 5;
-        }
-/** @brief Implements the if operation. */
-        else if (len < cfg_.truck_s_max_len)
-        {
-            motor   = 0;
-            car     = 0;
-            truck_s += 10;
-            van += 2;
-            truck_2 += 8;
-            bus += 8;
-        }
-/** @brief Implements the if operation. */
-        else if (len < cfg_.truck_2_max_len)
-        {
-            motor   = 0;
-            car     = 0;
-            pickup  = 0;
-            truck_2 += 10;
-            truck_s += 2;
-            van     += 2;
-            truck_3 += 8;
-            bus += 8;
-        }
-/** @brief Implements the if operation. */
-        else if (len < cfg_.truck_3_max_len)
-        {
-            motor = car = pickup = truck_s  = 0;
-            truck_3 += 10;
-            truck_2 += 4;
-            truck_4 += 5;
-            bus += 8;
-        }
-        else
-        {
-            motor = car = pickup = van = truck_s = truck_2 = 0;
-            truck_4 += 14;
-            truck_3 += 2;
-            bus += 4;
+        // Absolute energy changes with sensor/loop and speed. Use a small
+        // contribution, only if the configured thresholds are increasing.
+        if (cfg_.classify_energy_low < cfg_.classify_energy_mid &&
+            cfg_.classify_energy_mid < cfg_.classify_energy_high) {
+            if (ev.energy < cfg_.classify_energy_low) {
+                score[MOTOR] += 0.6f; score[CAR] += 0.4f;
+            } else if (ev.energy < cfg_.classify_energy_mid) {
+                score[CAR] += 0.5f; score[PICKUP] += 0.4f;
+            } else if (ev.energy < cfg_.classify_energy_high) {
+                score[PICKUP] += 0.4f; score[VAN] += 0.5f;
+                score[TRUCK_S] += 0.5f;
+            } else {
+                score[BUS] += 0.5f; score[TRUCK_2] += 0.5f;
+                score[TRUCK_3] += 0.6f; score[TRUCK_4] += 0.6f;
+            }
         }
     }
 
-    // ========== Winner selection ==========
-    const char *label = "Unknown";
-    int best = motor;
+    // Only use peak distance as a spatial metric when speed was measured.
+    // In single-loop mode spatial_speed_ms is merely default_speed_kmh.
+    if (dual_loop_mode_ && peaks >= 2 &&
+        isfinite(ev.spatial_speed_ms) && ev.spatial_speed_ms > 1.0f &&
+        isfinite(ev.peak_distance_ms) && ev.peak_distance_ms > 0.0f) {
+        const float spacingM = ev.peak_distance_ms *
+                               ev.spatial_speed_ms * 0.001f;
+        if (spacingM < 3.0f) {
+            score[PICKUP] += 0.5f; score[VAN] += 0.5f;
+        } else if (spacingM < 5.0f) {
+            score[BUS] += 0.4f; score[TRUCK_2] += 0.7f;
+        } else if (spacingM < 12.0f) {
+            score[TRUCK_3] += 0.6f; score[TRUCK_4] += 0.7f;
+        }
+    }
 
-    if (car > best)        { best = car;      label = "Car"; }
-    if (pickup > best)     { best = pickup;   label = "Pickup"; }
-    if (van > best)        { best = van;      label = "Van"; }
-    if (bus > best)        { best = bus;      label = "Bus"; }
-    if (truck_s > best)    { best = truck_s;  label = "TruckS"; }
-    if (truck_2 > best)    { best = truck_2;  label = "Truck2"; }
-    if (truck_3 > best)    { best = truck_3;  label = "Truck3"; }
-    if (truck_4 > best)    { best = truck_4;  label = "Truck4+"; }
+    // Correct selection also allows "Motor" to win (old code returned Unknown).
+    int winner = 0;
+    float best = score[0];
+    float second = -1.0f;
+    for (int i = 1; i < CLASS_COUNT; ++i) {
+        if (score[i] > best) {
+            second = best;
+            best = score[i];
+            winner = i;
+        } else if (score[i] > second) {
+            second = score[i];
+        }
+    }
 
-    if (!label)
-        label = "Unknown";
+    // Reject very weak or essentially tied evidence. This can be tuned on
+    // validation data; it is not a calibrated probability/confidence score.
+    const char *label = (best < 2.0f || best - second < 0.40f)
+                            ? "Unknown" : names[winner];
     strncpy(ev.vehicle_class, label, sizeof(ev.vehicle_class) - 1);
     ev.vehicle_class[sizeof(ev.vehicle_class) - 1] = '\0';
 }
@@ -1281,11 +1120,10 @@ static const char *resolveMLLabel(const VehicleDetector &detector,
 
     if (strcmp(mlLabel, "Bus+Truck3") == 0)
     {
-        if (!isfinite(ev.estimated_length_m) || ev.estimated_length_m <= 0.0f)
-            return nullptr;
-        if (ev.estimated_length_m >= detector.getConfig().bus_max_len)
-            return "Bus";
-        return "Truck3";
+        // A combined ML label cannot be reliably split by length alone.
+        // Especially, bus_max_len is an UPPER limit, not a lower Bus bound.
+        // Keep the rule-based result rather than forcing Bus or Truck3.
+        return nullptr;
     }
 
     if (strcmp(mlLabel, "Van+TruckS") == 0)
