@@ -41,7 +41,7 @@ struct DetectorConfig
     float car_max_len = 4.0f;
     float pickup_max_len = 5.0f;
     float van_max_len = 6.5f;
-    float bus_max_len = 11.0f;
+    float bus_max_len = 14.0f;
     float truck_s_max_len = 8.0f;
     float truck_2_max_len = 10.5f;
     float truck_3_max_len = 14.0f;
@@ -190,6 +190,8 @@ public:
     void reclassify(EventResult &ev);
     void classify(EventResult &ev);
     void classifyML(EventResult &ev);
+    // Primary rule classifier with a confidence-aware ML tie-breaker.
+    void classifyHybrid(EventResult &ev);
     void recalcThresholds();
 
     // Auto-calibration accessors

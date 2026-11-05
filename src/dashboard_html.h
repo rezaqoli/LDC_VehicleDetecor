@@ -217,7 +217,7 @@ th { background: #eef3f8; }
     <div><label class="small">Car &lt;</label><input type="number" id="cl_car" value="4.0" step="0.1"></div>
     <div><label class="small">Pickup &lt;</label><input type="number" id="cl_pickup" value="5.0" step="0.1"></div>
     <div><label class="small">Van &lt;</label><input type="number" id="cl_van" value="6.5" step="0.1"></div>
-    <div><label class="small">Bus &lt;</label><input type="number" id="cl_bus" value="11.0" step="0.1"></div>
+    <div><label class="small">Bus &lt;</label><input type="number" id="cl_bus" value="14.0" step="0.1"></div>
     <div><label class="small">TruckS &lt;</label><input type="number" id="cl_truckS" value="8.0" step="0.1"></div>
     <div><label class="small">Truck2 &lt;</label><input type="number" id="cl_truck2" value="10.5" step="0.1"></div>
     <div><label class="small">Truck3 &lt;</label><input type="number" id="cl_truck3" value="14.0" step="0.1"></div>

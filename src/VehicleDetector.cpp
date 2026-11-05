@@ -570,7 +570,8 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
             state_ = DetectorState::IDLE;
             activity_suspected_ = false;
             extract_features(ts_us, result);
-            classifyHybrid(result);
+            //classifyHybrid(result);
+            classify(result);
             return true;
         }
 
@@ -581,7 +582,8 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
             state_ = DetectorState::IDLE;
             activity_suspected_ = false;
             extract_features(ts_us, result);
-            classifyHybrid(result);
+            //classifyHybrid(result);
+            classify(result);
             return true;
         }
         return false;
@@ -1192,6 +1194,7 @@ void VehicleDetector::classify(EventResult &ev)
     ev.vehicle_class[sizeof(ev.vehicle_class) - 1] = '\0';
 }
 
+
 static int predictVehicleML(const EventResult &ev,
                             float probabilities[VehicleRF::kNumClasses])
 {
@@ -1350,7 +1353,8 @@ void VehicleDetector::classifyHybrid(EventResult &ev)
 /** @brief Implements the reclassify operation. */
 void VehicleDetector::reclassify(EventResult &ev)
 {
-    classifyHybrid(ev);
+    //classifyHybrid(ev);
+    classify(ev);
 }
 
 // ============================================================
