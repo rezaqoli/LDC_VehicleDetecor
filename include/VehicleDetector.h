@@ -9,6 +9,7 @@
 #include <math.h>
 #include "SignalProcessing.h"
 #include "AutoCalibrator.h"
+#include "VehicleShape.h"
 
 // FreeRTOS types (always available on ESP32)
 #include "freertos/semphr.h"
@@ -41,7 +42,7 @@ struct DetectorConfig
     float car_max_len = 4.0f;
     float pickup_max_len = 5.0f;
     float van_max_len = 6.5f;
-    float bus_max_len = 14.0f;
+    float bus_max_len = 15.5f;
     float truck_s_max_len = 8.0f;
     float truck_2_max_len = 10.5f;
     float truck_3_max_len = 14.0f;
@@ -139,6 +140,7 @@ struct EventResult
     float front_energy_ratio;
     float spectral_flatness;
     float dominant_freq_hz;
+    VehicleShape shape;
 };
 
 // ============================================================
@@ -244,6 +246,7 @@ private:
     static const int MAX_SIGNAL = EventResult::MAX_EVENT_SIGNAL;
     float signal_[MAX_SIGNAL];
     int signal_cnt_ = 0;
+    bool waveform_incomplete_ = false;
     uint32_t exit_counter_ = 0;
     uint32_t ev_start_us_ = 0, ev_peak_us_ = 0;
     float ev_peak_dev_ = 0;

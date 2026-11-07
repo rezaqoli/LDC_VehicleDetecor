@@ -350,6 +350,8 @@ void taskSpeedMatch(void *)
         float length = speed_ms * ((st.e1->duration_ms + st.e2->duration_ms) * 0.5f / 1000.0f);
         st.e1->estimated_length_m = length;
         st.e2->estimated_length_m = length;
+        st.e1->spatial_speed_ms = speed_ms;
+        st.e2->spatial_speed_ms = speed_ms;
         det[cfgPair.sensor1][cfgPair.ch1].reclassify(*st.e1);
         det[cfgPair.sensor2][cfgPair.ch2].reclassify(*st.e2);
         const char *type = st.e1->vehicle_class;

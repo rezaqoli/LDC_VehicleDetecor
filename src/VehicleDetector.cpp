@@ -75,7 +75,11 @@ float VehicleDetector::currentAnomaly() const { return current_anomaly_; }
 /** @brief Implements the activity suspected operation. */
 bool VehicleDetector::activitySuspected() const { return activity_suspected_ || state_ == DetectorState::IN_EVENT; }
 /** @brief Implements the note invalid sample operation. */
-void VehicleDetector::noteInvalidSample(uint32_t now_ms) { calibrator_.onInvalidSample(now_ms); }
+void VehicleDetector::noteInvalidSample(uint32_t now_ms)
+{
+    if (state_ == DetectorState::IN_EVENT) waveform_incomplete_ = true;
+    calibrator_.onInvalidSample(now_ms);
+}
 /** @brief Implements the set auto reanchor enabled operation. */
 void VehicleDetector::setAutoReanchorEnabled(bool enabled)
 {
@@ -287,6 +291,7 @@ void VehicleDetector::reset_state(DetectorState s)
     calib_diff_sq_sum_ = 0.0;
     warmup_cnt_ = 0;
     signal_cnt_ = 0;
+    waveform_incomplete_ = false;
     exit_counter_ = 0;
     above_thresh_count_ = 0;
     sustained_dev_cnt_ = 0;
@@ -491,6 +496,7 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
                 ev_peak_us_ = ts_us;
                 ev_peak_dev_ = dev;
                 signal_cnt_ = 0;
+                waveform_incomplete_ = false;
                 exit_counter_ = 0;
                 above_thresh_count_ = 0;
                 signal_[signal_cnt_++] = dev;
@@ -533,6 +539,8 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
         {
             signal_[signal_cnt_++] = dev;
         }
+        else
+            waveform_incomplete_ = true;
 
         if (dev > ev_peak_dev_)
         {
@@ -577,6 +585,7 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
 
         if (elapsed_ms > cfg_.max_event_ms)
         {
+            waveform_incomplete_ = true;
             Serial.printf("[%s] Event timeout - emitting truncated event\n", id_);
             calibrator_.onEventEnd(ts_us / 1000);
             state_ = DetectorState::IDLE;
@@ -598,6 +607,11 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
 void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
 {
     int n = signal_cnt_;
+    // The caller reuses EventResult storage. Never inherit length or disabled
+    // spectral features from a previous vehicle.
+    ev.estimated_length_m = 0.0f;
+    ev.dft_re = ev.dft_im = ev.spectral_flatness = ev.dominant_freq_hz = 0.0f;
+    ev.shape = extractVehicleShape(signal_, (uint32_t)n, !waveform_incomplete_);
     ev.start_us = ev_start_us_;
     ev.peak_us = ev_peak_us_;
     ev.end_us = end_us;
@@ -631,8 +645,7 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
 
     // Signal features -- the former implementation had these calculations
     // commented out. They must be populated before shape-based classification.
-    // Assumes fixed 5 ms sampling; update this if the actual sample rate differs.
-    const float dt_seconds = 0.005f;
+    const float dt_seconds = SAMPLING_MS / 1000.0f;
     float sum = 0.0f, sum_sq = 0.0f;
     for (int i = 0; i < n; ++i) {
         const float x = signal_[i];
@@ -716,7 +729,7 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
 
         if (peak_count > 0)
         {
-            const int min_spacing_samples = (int)ceilf(cfg_.min_axle_distance_ms / 5.0f);
+            const int min_spacing_samples = (int)ceilf(cfg_.min_axle_distance_ms / SAMPLING_MS);
             if ((i - peak_indices[peak_count - 1]) < min_spacing_samples)
                 continue;
         }
@@ -733,7 +746,7 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
     {
         float total_dist = 0;
         for (int i = 1; i < peak_count; i++)
-            total_dist += (peak_indices[i] - peak_indices[i - 1]) * 5.0f;
+            total_dist += (peak_indices[i] - peak_indices[i - 1]) * (float)SAMPLING_MS;
         ev.peak_distance_ms = total_dist / (peak_count - 1);
     }
     else
@@ -796,7 +809,7 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
     // Maximum absolute adjacent-sample slope, in normalized dev / ms.
     ev.max_slope = 0.0f;
     for (int i = 1; i < n; ++i) {
-        const float slope = fabsf(signal_[i] - signal_[i - 1]) / 5.0f;
+        const float slope = fabsf(signal_[i] - signal_[i - 1]) / SAMPLING_MS;
         ev.max_slope = fmaxf(ev.max_slope, slope);
     }
     ev.anomaly_score = (int)fminf(100.0f,
@@ -842,8 +855,10 @@ void VehicleDetector::classify(EventResult &ev)
     const float len = ev.estimated_length_m;
     const bool validLength = isfinite(len) && len >= 0.5f && len <= 30.0f;
     const int peaks = ev.num_peaks;
-    // Single-loop length depends on the *assumed* speed, so trust it less.
-    const float lengthWeight = dual_loop_mode_ ? 1.0f : 0.65f;
+    // Pair membership alone does not mean a speed match has completed.
+    const bool measuredSpeed = dual_loop_mode_ && isfinite(ev.spatial_speed_ms) &&
+                               ev.spatial_speed_ms > 0.0f;
+    const float lengthWeight = measuredSpeed ? 1.0f : 0.65f;
 
     // Smoothly score ranges rather than deleting other classes at each boundary.
     // Each range has a transitional margin to avoid abrupt label changes.
@@ -879,9 +894,10 @@ void VehicleDetector::classify(EventResult &ev)
     // A 4+-axle vehicle can be shorter than 14 m: length is weak evidence.
     addLengthBand(TRUCK_4, cfg_.truck_s_max_len + 1.0f,
                            30.0f,                     4.5f, 1.50f);
-    // IMPORTANT: set bus_max_len to about 15.0-15.5m for long coaches.
-    // It is used as a MAXIMUM here, not as a minimum.
-    addLengthBand(BUS,     9.0f, cfg_.bus_max_len,        8.0f, 1.20f);
+    // Length only admits a bus candidate; it cannot establish body type.
+    const bool busLengthCandidate = validLength && isfinite(cfg_.bus_max_len) &&
+        cfg_.bus_max_len > 10.5f && len >= 10.5f && len <= cfg_.bus_max_len;
+    if (busLengthCandidate) score[BUS] += 1.5f * lengthWeight;
 
     // Peaks are NOT an exact axle counter with a single inductive loop.
     // Keep their weight moderate and never zero out another class.
@@ -905,9 +921,7 @@ void VehicleDetector::classify(EventResult &ev)
         score[TRUCK_3] += 2.3f; score[TRUCK_4] += 3.5f;
     }
 
-    // The current extract_features() in the supplied file COMMENTS OUT most
-    // shape features. Do not interpret their default zero as real evidence.
-    // Only use the shape rules after the extractor actually populates them.
+    // Statistical shape evidence must be finite and non-degenerate.
     const bool shapeAvailable = ev.sample_count >= 3 &&
         isfinite(ev.mean_dev) && isfinite(ev.std_dev) &&
         isfinite(ev.energy) && ev.std_dev > 1e-8f &&
@@ -1011,6 +1025,39 @@ void VehicleDetector::classify(EventResult &ev)
         }
     }
 
+    // Shape is extracted once and travels with the queued event. Do not read
+    // signal_ here: reclassification may happen after the next vehicle starts.
+    const VehicleShape &body = ev.shape;
+    const bool bodyAvailable = body.valid && !body.truncated && shapeAvailable &&
+        isfinite(body.valley_depth) && isfinite(body.valley_width) &&
+        isfinite(body.energy_front) && isfinite(body.energy_middle) &&
+        isfinite(body.energy_rear) && isfinite(body.center) &&
+        isfinite(body.continuity) && isfinite(body.broad_fraction) &&
+        isfinite(body.temporal_skew);
+    const bool articulationLike = bodyAvailable &&
+        body.valley_depth >= 0.55f && body.valley_width >= 0.04f &&
+        body.valley_width <= 0.35f && body.valley_left_energy >= 0.15f &&
+        body.valley_right_energy >= 0.15f;
+    const bool continuousWave = bodyAvailable && body.continuity >= 0.90f;
+    const bool broad = bodyAvailable && body.broad_fraction >= 0.55f;
+    const bool centered = bodyAvailable && body.center >= 0.35f && body.center <= 0.65f;
+    const bool balanced = bodyAvailable && body.energy_middle >= 0.20f &&
+        fabsf(body.energy_front - body.energy_rear) <= 0.25f;
+    const int busSigns = (int)broad + (int)centered + (int)balanced;
+    const bool busEligible = busLengthCandidate && continuousWave &&
+        !articulationLike && busSigns >= 2 && peaks >= 1 && peaks <= 3;
+    if (!busEligible) score[BUS] = -1000.0f;
+    else {
+        score[BUS] += 6.0f;
+        // Temporal skew measures asymmetry along the vehicle, unlike the
+        // existing amplitude-distribution skewness used by the trained RF.
+        if (fabsf(body.temporal_skew) < 0.6f) score[BUS] += 0.5f;
+    }
+    // A deep, broad internal trough is supporting evidence, not an axle count.
+    // Keep the existing Truck4+ protocol label; do not invent a Trailer label.
+    if (validLength && len >= 12.0f && peaks >= 2 && articulationLike)
+        score[TRUCK_4] += 8.0f;
+
     // Correct selection also allows "Motor" to win (old code returned Unknown).
     int winner = 0;
     float best = score[0];
@@ -1027,7 +1074,8 @@ void VehicleDetector::classify(EventResult &ev)
 
     // Reject very weak or essentially tied evidence. This can be tuned on
     // validation data; it is not a calibrated probability/confidence score.
-    const char *label = (best < 2.0f || best - second < 0.40f)
+    const float requiredMargin = winner == BUS ? 1.5f : 0.40f;
+    const char *label = (best < 2.0f || best - second < requiredMargin)
                             ? "Unknown" : names[winner];
     strncpy(ev.vehicle_class, label, sizeof(ev.vehicle_class) - 1);
     ev.vehicle_class[sizeof(ev.vehicle_class) - 1] = '\0';
@@ -1158,10 +1206,13 @@ void VehicleDetector::classifyML(EventResult &ev)
  */
 void VehicleDetector::classifyHybrid(EventResult &ev)
 {
-    EventResult ruleEvent = ev;
-    classify(ruleEvent);
-    char ruleLabel[sizeof(ruleEvent.vehicle_class)] = {};
-    strncpy(ruleLabel, ruleEvent.vehicle_class,
+    classify(ev);
+    // The existing six-class forest was not trained on the body descriptors.
+    // Keep its optional corrections away from this heavy-vehicle decision.
+    if (isfinite(ev.estimated_length_m) && ev.estimated_length_m >= 10.5f)
+        return;
+    char ruleLabel[sizeof(ev.vehicle_class)] = {};
+    strncpy(ruleLabel, ev.vehicle_class,
             sizeof(ruleLabel) - 1);
 
     float probabilities[VehicleRF::kNumClasses] = {};
@@ -1254,6 +1305,22 @@ void send_full_features(const EventResult &ev, void (*wsCallback)(const char *))
 /** @brief Implements the report event operation. */
 void reportEvent(const EventResult &ev, void (*wsCallback)(const char *))
 {
+    // Separate bounded record: the legacy full EVENT can exceed the MQTT
+    // payload limit. Keep the new diagnostic features together and identifiable.
+    char shapeMsg[448];
+    snprintf(shapeMsg, sizeof(shapeMsg),
+             "EVENT_SHAPE|%s|start_us:%lu|valid:%u|truncated:%u|valley:%.3f|valley_w:%.3f|left_en:%.3f|right_en:%.3f|e_front:%.3f|e_mid:%.3f|e_rear:%.3f|continuity:%.3f|broad:%.3f|center:%.3f|time_skew:%.3f|len:%.2f|class:%s",
+             ev.channel_id, (unsigned long)ev.start_us,
+             ev.shape.valid ? 1U : 0U, ev.shape.truncated ? 1U : 0U,
+             ev.shape.valley_depth, ev.shape.valley_width,
+             ev.shape.valley_left_energy, ev.shape.valley_right_energy,
+             ev.shape.energy_front, ev.shape.energy_middle, ev.shape.energy_rear,
+             ev.shape.continuity, ev.shape.broad_fraction, ev.shape.center,
+             ev.shape.temporal_skew, ev.estimated_length_m, ev.vehicle_class);
+    if (wsCallback) wsCallback(shapeMsg);
+    #ifdef ENABLE_MQTT
+        mqttPublishEvent(shapeMsg);
+    #endif
     if (send_full_event_features)
     {
         send_full_features(ev, wsCallback);
