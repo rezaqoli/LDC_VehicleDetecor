@@ -2,373 +2,501 @@
 #define DASHBOARD_HTML_H
 
 const char* DASHBOARD_HTML = R"RAW(
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>LDC1614 Fleet Dashboard v5.2</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>داشبورد مهندسی | LDC1614</title>
 <style>
-:root { color-scheme: light dark; }
-body { font-family: Arial, sans-serif; margin: 16px; background: #f4f6f8; color: #222; }
-.card { background: #fff; padding: 16px; margin-bottom: 14px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-h2 { margin-top: 0; color: #234; font-size: 18px; }
-.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
-label { font-weight: 600; font-size: 13px; }
-input, select { padding: 6px; min-width: 70px; font-size: 13px; }
-button { padding: 8px 14px; cursor: pointer; background: #0d6efd; color: #fff; border: none; border-radius: 6px; margin: 4px 4px 0 0; font-size: 13px; }
-button:hover { background: #0b5ed7; }
-button.danger { background: #dc3545; }
-button.danger:hover { background: #b02a37; }
-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
-th, td { border: 1px solid #d9dde2; padding: 7px; text-align: center; }
-th { background: #eef3f8; }
-.status-connected { color: #198754; font-weight: bold; }
-.status-disconnected { color: #dc3545; font-weight: bold; }
-.status-warning { color: #b26a00; font-weight: bold; }
-.system-status { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 14px; padding:10px; background:#fff; border-radius:8px; box-shadow:0 1px 5px rgba(0,0,0,.08); }
-.system-status .item { font-size:12px; padding:4px 8px; border-radius:5px; background:#eef3f8; }
-.event-log { height: 260px; overflow-y: auto; background: #13212f; color: #8ff4a2; padding: 10px; font-family: Consolas, monospace; font-size: 12px; border-radius: 8px; }
-.small { font-size: 12px; color: #555; }
-.grid-9 { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
-.grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.class-result { background:#d4edda; border:1px solid #28a745; padding:10px; border-radius:6px; margin-top:8px; font-size:14px; }
-.nav a { margin-right: 10px; font-size: 13px; }
+:root{color-scheme:light;--surface:#fff;--bg:#edf3f2;--ink:#152e32;--muted:#526a6d;--line:#d6e4e3;--accent:#0d625c;--soft:#e6f4f0;--danger:#a7323f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.65 Tahoma,Arial,sans-serif}
+a{color:var(--accent);text-underline-offset:.2em}h1,h2,p{margin:0}h2{font-size:17px;margin-block-end:12px}p+p{margin-top:8px}
+.site{background:#102e32;color:#fff;border-block-end:4px solid #35a48e}.top,.dashboard{width:min(100% - 32px,1240px);margin-inline:auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:12px;flex-wrap:wrap}.brand{font-weight:bold;letter-spacing:.08em;color:#ddf4ef}
+.nav{display:flex;flex-wrap:wrap;gap:6px}.nav a{text-decoration:none;color:#daf0ec;padding:7px 11px;border-radius:8px}.nav a:hover,.nav a[aria-current=page]{background:#e2f5ee;color:#12383a}
+.dashboard{padding-block:20px 46px}.dashboard.narrow{max-width:900px}
+.hero{background:#fff;border:1px solid var(--line);border-inline-start:5px solid #138276;border-radius:14px;padding:18px 22px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.hero h1{font-size:clamp(22px,3vw,34px);line-height:1.35}.hero p,.small,.hint{color:var(--muted);font-size:13px}.hero p{margin-block-start:5px}
+.conn,.system-status .item,.kv{border:1px solid var(--line);background:#f4faf8;border-radius:9px;padding:6px 10px}.conn{white-space:nowrap}.system-status{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px 18px;font-size:13px}
+.status-connected,.up{color:#0a6b55}.status-disconnected,.down{color:var(--danger)}.status-warning{color:#8e5a10}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;margin-block-end:14px;box-shadow:0 2px 6px #143c390a;min-width:0}
+.row,.actions,.quick-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-block:9px}
+.quick-nav a{background:#fff;border:1px solid var(--line);border-radius:20px;padding:4px 11px;text-decoration:none}
+label{font-weight:bold;font-size:13px}input,select,button{font:inherit;max-width:100%}input:not([type=checkbox]),select{border:1px solid #b9cdca;background:#fbfefd;color:var(--ink);padding:6px 8px;border-radius:7px;min-width:58px}input[type=number]{direction:ltr;width:9ch}
+input[type=url],input[type=password],.mono,code{direction:ltr;font-family:Consolas,monospace}input[type=checkbox]{accent-color:var(--accent)}
+button{cursor:pointer;background:var(--accent);color:white;border:1px solid transparent;border-radius:8px;padding:7px 12px}button:hover{background:#084c47}button.danger{background:var(--danger)}button.secondary{color:var(--accent);border-color:#b9cdca;background:white}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid #b36400;outline-offset:3px}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 8px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}th{background:#f1f8f6}tbody tr:nth-child(even){background:#f7fbfa}
+.grid-9,.grid-5,.grid-4,.grid-2,.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px}.metrics>div{background:#f1f8f6;border:1px solid var(--line);border-radius:9px;padding:8px 10px}.metrics span{display:block;color:var(--muted);font-size:12px}.metrics strong{font-size:18px}
+.class-result,.report{background:#f3faf8;border:1px solid var(--line);padding:12px;border-radius:10px;margin-block-start:10px}
+.report-title,.report table{margin-block-start:10px}.report h3{margin:0 0 8px}.report .mono{display:inline-block}
+.event-log{height:285px;overflow:auto;background:#122d31;color:#ebf8f6;padding:8px 12px;border-radius:9px;font-size:13px}
+.entry{display:grid;grid-template-columns:7ch 7em minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid #365053;align-items:baseline}.entry time{color:#a7c7c3}.entry span:last-child{overflow-wrap:anywhere;white-space:pre-wrap}.badge{color:#b6e5dc;font-size:12px}.entry[data-kind=err] .badge,.entry[data-kind=err] span:last-child{color:#ffbabe}.entry[data-kind=report] .badge{color:#f9d49a}
+details summary{cursor:pointer;font-weight:bold}.field{display:grid;gap:4px}.setup-form{display:grid;gap:12px}.setup-form input[type=url],.setup-form input[type=text]{width:100%}.feedback{min-height:1.6em;color:var(--accent)}.feedback.error{color:var(--danger)}
+[hidden]{display:none!important}@media(max-width:600px){.top,.dashboard{width:calc(100% - 20px)}.card,.hero{padding:13px}.nav a{padding:4px 7px}.entry{grid-template-columns:6ch 6em minmax(0,1fr);gap:5px}.row [style*="min-width"]{min-width:0!important}}
 </style>
 </head>
 <body>
-<h1>🚗 LDC1614 Fleet Dashboard v5.2</h1>
-<p class="nav">
-  <a href="/dev">/dev (Engineer)</a>
-  <a href="/tech">/tech (Technician)</a>
-  <a href="/mqtt">/mqtt (Monitor)</a>
-</p>
-<p>Connection: <span id="connStatus" class="status-disconnected">⚪ Disconnected</span></p>
-<div class="system-status" aria-label="Device connection status">
-  <span class="item">Wi-Fi: <b id="status_wifi">-</b></span>
-  <span class="item">Modem: <b id="status_modem">-</b></span>
-  <span class="item">Network: <b id="status_network">-</b></span>
-  <span class="item">Data: <b id="status_data">-</b></span>
-  <span class="item">MQTT: <b id="status_mqtt">-</b></span>
-</div>
-
-<div class="card">
-  <h2>WebSocket Data Stream</h2>
+<header class="site"><div class="top"><bdi class="brand">LDC1614</bdi><nav class="nav" aria-label="منوی داشبورد"><a href="/dev" aria-current="page">مهندسی</a><a href="/tech">فنی</a><a href="/setup">تنظیمات</a><a href="/mqtt">پایش پیام‌ها</a></nav></div></header>
+<main class="dashboard">
+<section class="hero"><div><h1>داشبورد مهندسی</h1><p>دادهٔ زندهٔ حسگرها، کالیبراسیون و تشخیص عبور خودرو</p></div><div class="conn" role="status">ارتباط <strong id="connStatus" class="status-disconnected">در انتظار اتصال</strong></div></section>
+<div class="system-status" aria-label="وضعیت اتصال دستگاه"><span class="item">وای‌فای <b id="status_wifi">—</b></span><span class="item">مودم <b id="status_modem">—</b></span><span class="item">شبکه <b id="status_network">—</b></span><span class="item">اینترنت <b id="status_data">—</b></span><span class="item">MQTT <b id="status_mqtt">—</b></span></div>
+<nav class="quick-nav" aria-label="بخش‌های صفحه"><a href="#stream">دادهٔ زنده</a><a href="#detector">تشخیص</a><a href="#traffic">ترافیک</a><a href="#power">باتری</a><a href="#activity">رخدادها</a></nav>
+<div class="card" id="stream">
+  <h2>دادهٔ زندهٔ حسگر</h2>
   <div class="row">
-    <label for="wsDataStreamToggle">Sensor data stream:</label>
+    <label for="wsDataStreamToggle">جریان دادهٔ حسگر</label>
     <input type="checkbox" id="wsDataStreamToggle" onchange="setWsDataStream(this.checked)">
-    <span id="wsDataStreamStatus" class="status-disconnected">Loading...</span>
+    <span id="wsDataStreamStatus" class="status-disconnected">در حال دریافت…</span>
   </div>
 </div>
 
 <div class="card">
-  <h2>⚙️ System Commands</h2>
-  <button onclick="sendCmd('CALIBRATE')">Calibrate</button>
-  <button onclick="sendCmd('GET_CONFIG')">Get Config</button>
-  <button onclick="sendCmd('GET_SPEED_CONFIG')">Get Speed Config</button>
-  <button onclick="sendCmd('GET_SPEED_STATE')">Get Speed State</button>
-  <button onclick="sendCmd('GET_STATUS')">Get Status</button>
-  <button onclick="sendCmd('GET_NOISE')">Get Noise</button>
-  <button onclick="sendCmd('GET_CALIB_STATUS')">Get Calib Status</button>
-  <button onclick="sendCmd('GET_CPU')">Get CPU</button>
-  <button onclick="refreshAllData()">Refresh All</button>
-  <button class="danger" onclick="if(confirm('Reboot ESP?')) sendCmd('RESET')">🔄 RESET</button>
+  <h2>فرمان‌های دستگاه</h2>
+  <button onclick="sendCmd('CALIBRATE')">کالیبره کن</button>
+  <button onclick="sendCmd('GET_CONFIG')">خواندن پیکربندی</button>
+  <button onclick="sendCmd('GET_SPEED_CONFIG')">تنظیمات سرعت</button>
+  <button onclick="sendCmd('GET_SPEED_STATE')">وضعیت سرعت</button>
+  <button onclick="sendCmd('GET_STATUS')">خواندن وضعیت</button>
+  <button onclick="sendCmd('GET_NOISE')">اندازه‌گیری نویز</button>
+  <button onclick="sendCmd('GET_CALIB_STATUS')">وضعیت کالیبراسیون</button>
+  <button onclick="sendCmd('GET_CPU')">بار پردازنده</button>
+  <button onclick="refreshAllData()">به‌روزرسانی همه</button>
+  <button class="danger" onclick="if(confirm('دستگاه دوباره راه‌اندازی شود؟')) sendCmd('RESET')">راه‌اندازی دوباره</button>
 </div>
 
 <div class="card">
-  <h2>Adaptive Calibration</h2>
+  <h2>کالیبراسیون تطبیقی</h2>
   <div class="row">
-    <label>All channels:</label>
-    <button onclick="sendAutoCalib(true, false)">Enable Auto</button>
-    <button class="danger" onclick="sendAutoCalib(false, false)">Disable Auto</button>
-    <span>Last command: <b id="autoCalibState">Unknown</b></span>
+    <label>همهٔ کانال‌ها</label>
+    <button onclick="sendAutoCalib(true, false)">فعال‌سازی خودکار</button>
+    <button class="danger" onclick="sendAutoCalib(false, false)">توقف خودکار</button>
+    <span>Last command: <b id="autoCalibState">نامشخص</b></span>
   </div>
   <div class="row">
-    <label for="calib_status_sensor">Sensor:</label>
+    <label for="calib_status_sensor">حسگر</label>
     <select id="calib_status_sensor"><option value="0">1</option><option value="1">2</option></select>
-    <label for="calib_status_channel">Channel:</label>
+    <label for="calib_status_channel">کانال</label>
     <select id="calib_status_channel"><option>0</option><option>1</option><option>2</option><option>3</option></select>
-    <button onclick="sendAutoCalib(true, true)">Enable Channel</button>
-    <button class="danger" onclick="sendAutoCalib(false, true)">Disable Channel</button>
-    <button onclick="getDetailedCalibStatus()">Detailed Status</button>
+    <button onclick="sendAutoCalib(true, true)">فعال‌سازی کانال</button>
+    <button class="danger" onclick="sendAutoCalib(false, true)">توقف کانال</button>
+    <button onclick="getDetailedCalibStatus()">جزئیات وضعیت</button>
   </div>
-  <table id="calibStatusTable">
-    <tr><th>Channel</th><th>Health</th><th>State</th><th>Baseline</th><th>Noise</th><th>Drift</th><th>Confidence</th><th>Shadow</th><th>Offset</th><th>Stable</th><th>Auto</th></tr>
-  </table>
-  <p class="small">Automatic re-anchoring observes a stable 15-second shadow window without interrupting vehicle detection.</p>
+  <div class="table-wrap"><table id="calibStatusTable">
+    <tr><th>کانال</th><th>سلامت</th><th>حالت</th><th>خط مبنا</th><th>نویز</th><th>رانش</th><th>اطمینان</th><th>مبنای موقت</th><th>آفست</th><th>پایداری</th><th>خودکار</th></tr>
+  </table></div>
+  <p class="small">کالیبراسیون خودکار پس از ۱۵ ثانیه پایداری سیگنال انجام می‌شود و تشخیص خودرو ادامه دارد.</p>
 </div>
 
 <div class="card">
-  <h2>📊 Live Sensor Readout</h2>
-  <table id="sensorTable">
-    <tr><th>Sensor</th><th>Ch</th><th>Raw</th><th>Baseline</th><th>Std</th><th>RMS</th><th>Noise %</th><th>Status</th><th>Action</th></tr>
-  </table>
+  <h2>مقادیر زندهٔ حسگر</h2>
+  <div class="table-wrap"><table id="sensorTable">
+    <tr><th>حسگر</th><th>کانال</th><th>خام</th><th>خط مبنا</th><th>انحراف معیار</th><th>RMS</th><th>درصد نویز</th><th>وضعیت</th><th>عملیات</th></tr>
+  </table></div>
 </div>
 
-<div class="card">
-  <h2>🧠 Detector Controls</h2>
+<div class="card" id="detector">
+  <h2>تنظیمات تشخیص</h2>
   <div class="row">
-    <label>Entry mode:</label><select id="entry_mode"><option value="baseline">Baseline threshold</option><option value="derivative">Signal derivative</option></select>
-    <button onclick="sendEntryMode()">Apply Entry Mode</button>
-    <label>Confirm samples:</label><input type="number" id="det_confirm" value="3" step="1">
-    <label>Min samples:</label><input type="number" id="det_min_samples" value="6" step="1">
-    <label>Peak ratio:</label><input type="number" id="det_peak_ratio" value="1.8" step="0.1">
-    <label>Enter hyst:</label><input type="number" id="det_enter_hyst" value="0.70" step="0.01">
-    <label>Exit hyst:</label><input type="number" id="det_exit_hyst" value="0.55" step="0.01">
-    <button onclick="sendDetectorConfig()">Apply Detector</button>
+    <label>روش تشخیص ورود</label><select id="entry_mode"><option value="baseline">آستانهٔ خط مبنا</option><option value="derivative">مشتق سیگنال</option></select>
+    <button onclick="sendEntryMode()">اعمال روش ورود</button>
+    <label>نمونه‌های تأیید</label><input type="number" id="det_confirm" value="3" step="1">
+    <label>حداقل نمونه</label><input type="number" id="det_min_samples" value="6" step="1">
+    <label>نسبت قله</label><input type="number" id="det_peak_ratio" value="1.8" step="0.1">
+    <label>هیسترزیس ورود</label><input type="number" id="det_enter_hyst" value="0.70" step="0.01">
+    <label>هیسترزیس خروج</label><input type="number" id="det_exit_hyst" value="0.55" step="0.01">
+    <button onclick="sendDetectorConfig()">اعمال تنظیمات تشخیص</button>
   </div>
 </div>
 
 <div class="card">
-  <h2>🔧 LC Configuration</h2>
+  <h2>تنظیم حسگرهای LC</h2>
   <div class="row">
-    <label>Sensor:</label><select id="lc_s"><option value="0">0</option><option value="1">1</option></select>
-    <label>Ch:</label><select id="lc_ch"><option>0</option><option>1</option><option>2</option><option>3</option></select>
+    <label>حسگر</label><select id="lc_s"><option value="0">0</option><option value="1">1</option></select>
+    <label>کانال</label><select id="lc_ch"><option>0</option><option>1</option><option>2</option><option>3</option></select>
     <label>L:</label><input type="number" id="lc_l" value="13" step="0.1">
     <label>C:</label><input type="number" id="lc_c" value="100" step="1">
-    <button onclick="sendLC()">Apply SET_LC</button>
+    <button onclick="sendLC()">اعمال LC</button>
   </div>
 </div>
 
 <div class="card">
-  <h2>📏 Thresholds</h2>
+  <h2>آستانه‌ها</h2>
   <div class="row">
-    <label>Param:</label><select id="th_param"><option>enter</option><option>exit_ratio</option><option>hysteresis</option></select>
-    <label>Value:</label><input type="number" id="th_val" value="0.0008" step="0.0001">
-    <button onclick="sendThreshold()">Apply SET_THRESHOLD</button>
+    <label>پارامتر</label><select id="th_param"><option value="enter">ورود</option><option value="exit_ratio">نسبت خروج</option><option value="hysteresis">هیسترزیس</option></select>
+    <label>مقدار</label><input type="number" id="th_val" value="0.0008" step="0.0001">
+    <button onclick="sendThreshold()">اعمال آستانه</button>
   </div>
 </div>
 
 <div class="card">
-  <h2>🛣️ Speed Pair Setups</h2>
-  <table>
-    <tr><th>Pair</th><th>Enable</th><th>Distance</th><th>A Sens</th><th>A Ch</th><th>B Sens</th><th>B Ch</th><th>Last Speed</th><th>Action</th></tr>
+  <h2>تنظیم زوج‌های سرعت</h2>
+  <div class="table-wrap"><table>
+    <tr><th>زوج</th><th>فعال</th><th>فاصله</th><th>حسگر اول</th><th>کانال اول</th><th>حسگر دوم</th><th>کانال دوم</th><th>آخرین سرعت</th><th>عملیات</th></tr>
     <tr>
-      <td>0</td><td><select id="sp0_en"><option value="1">ON</option><option value="0">OFF</option></select></td>
+      <td>0</td><td><select id="sp0_en"><option value="1">روشن</option><option value="0">خاموش</option></select></td>
       <td><input type="number" id="sp0_dist" value="0.4" step="0.1"></td>
       <td><select id="sp0_s1"><option value="0">S1</option><option value="1">S2</option></select></td>
       <td><select id="sp0_c1"><option>0</option><option>1</option><option>2</option><option>3</option></select></td>
       <td><select id="sp0_s2"><option value="0">S1</option><option value="1" selected>S2</option></select></td>
       <td><select id="sp0_c2"><option>0</option><option>1</option><option>2</option><option>3</option></select></td>
-      <td id="sp0_speed">-</td><td><button onclick="sendSpeedPair(0)">Apply</button></td>
+      <td id="sp0_speed">-</td><td><button onclick="sendSpeedPair(0)">اعمال</button></td>
     </tr>
     <tr>
-      <td>1</td><td><select id="sp1_en"><option value="1">ON</option><option value="0">OFF</option></select></td>
+      <td>1</td><td><select id="sp1_en"><option value="1">روشن</option><option value="0">خاموش</option></select></td>
       <td><input type="number" id="sp1_dist" value="0.4" step="0.1"></td>
       <td><select id="sp1_s1"><option value="0">S1</option><option value="1">S2</option></select></td>
       <td><select id="sp1_c1"><option>0</option><option selected>1</option><option>2</option><option>3</option></select></td>
       <td><select id="sp1_s2"><option value="0">S1</option><option value="1" selected>S2</option></select></td>
       <td><select id="sp1_c2"><option>0</option><option selected>1</option><option>2</option><option>3</option></select></td>
-      <td id="sp1_speed">-</td><td><button onclick="sendSpeedPair(1)">Apply</button></td>
+      <td id="sp1_speed">-</td><td><button onclick="sendSpeedPair(1)">اعمال</button></td>
     </tr>
     <tr>
-      <td>2</td><td><select id="sp2_en"><option value="1">ON</option><option value="0">OFF</option></select></td>
+      <td>2</td><td><select id="sp2_en"><option value="1">روشن</option><option value="0">خاموش</option></select></td>
       <td><input type="number" id="sp2_dist" value="0.4" step="0.1"></td>
       <td><select id="sp2_s1"><option value="0">S1</option><option value="1">S2</option></select></td>
       <td><select id="sp2_c1"><option>0</option><option>1</option><option selected>2</option><option>3</option></select></td>
       <td><select id="sp2_s2"><option value="0">S1</option><option value="1" selected>S2</option></select></td>
       <td><select id="sp2_c2"><option>0</option><option>1</option><option selected>2</option><option>3</option></select></td>
-      <td id="sp2_speed">-</td><td><button onclick="sendSpeedPair(2)">Apply</button></td>
+      <td id="sp2_speed">-</td><td><button onclick="sendSpeedPair(2)">اعمال</button></td>
     </tr>
     <tr>
-      <td>3</td><td><select id="sp3_en"><option value="1">ON</option><option value="0">OFF</option></select></td>
+      <td>3</td><td><select id="sp3_en"><option value="1">روشن</option><option value="0">خاموش</option></select></td>
       <td><input type="number" id="sp3_dist" value="0.4" step="0.1"></td>
       <td><select id="sp3_s1"><option value="0">S1</option><option value="1">S2</option></select></td>
       <td><select id="sp3_c1"><option>0</option><option>1</option><option>2</option><option selected>3</option></select></td>
       <td><select id="sp3_s2"><option value="0">S1</option><option value="1" selected>S2</option></select></td>
       <td><select id="sp3_c2"><option>0</option><option>1</option><option>2</option><option selected>3</option></select></td>
-      <td id="sp3_speed">-</td><td><button onclick="sendSpeedPair(3)">Apply</button></td>
+      <td id="sp3_speed">-</td><td><button onclick="sendSpeedPair(3)">اعمال</button></td>
     </tr>
-  </table>
+  </table></div>
 </div>
 
 <div class="card">
-  <h2>⚖️ Auto Threshold</h2>
+  <h2>آستانهٔ خودکار</h2>
   <div class="row">
-    <label>Auto:</label><select id="auto_enable"><option value="1">ON</option><option value="0">OFF</option></select>
-    <label>Enter sigma:</label><input type="number" id="auto_enter_sigma" value="6.0" step="0.1">
-    <label>Abs sigma:</label><input type="number" id="auto_abs_sigma" value="3.0" step="0.1">
-    <button onclick="sendAutoThreshold()">Apply Auto Threshold</button>
+    <label>حالت خودکار</label><select id="auto_enable"><option value="1">روشن</option><option value="0">خاموش</option></select>
+    <label>سیگمای ورود</label><input type="number" id="auto_enter_sigma" value="6.0" step="0.1">
+    <label>سیگمای مطلق</label><input type="number" id="auto_abs_sigma" value="3.0" step="0.1">
+    <button onclick="sendAutoThreshold()">اعمال آستانهٔ خودکار</button>
   </div>
 </div>
 
 <div class="card">
-  <h2>⚖️ Speed Default KMH</h2>
+  <h2>سرعت پیش‌فرض</h2>
   <div class="row">
-    <label>Default KMH:</label><input type="number" id="default_kmh" value="90.0" step="0.1">
-    <button onclick="sendSpeedKMH()">Apply Default KMH</button>
+    <label>سرعت پیش‌فرض</label><input type="number" id="default_kmh" value="90.0" step="0.1">
+    <button onclick="sendSpeedKMH()">اعمال سرعت پیش‌فرض</button>
   </div>
 </div>
 
 <div class="card">
-  <h2>⏱️ Event Range</h2>
+  <h2>بازهٔ رخداد</h2>
   <div class="row">
-    <label>Min (ms):</label><input type="number" id="er_min" value="20">
-    <label>Max (ms):</label><input type="number" id="er_max" value="5000">
-    <button onclick="sendEventRange()">Apply SET_EVENT_RANGE</button>
+    <label>حداقل (میلی‌ثانیه)</label><input type="number" id="er_min" value="20">
+    <label>حداکثر (میلی‌ثانیه)</label><input type="number" id="er_max" value="5000">
+    <button onclick="sendEventRange()">اعمال بازه</button>
   </div>
 </div>
 
 <div class="card">
-  <h2>🚗 Vehicle Classification — Length Bounds (meters)</h2>
+  <h2>رده‌بندی خودرو بر اساس طول (متر)</h2>
   <div class="grid-9">
-    <div><label class="small">Motor &lt;</label><input type="number" id="cl_motor" value="2.4" step="0.1"></div>
-    <div><label class="small">Car &lt;</label><input type="number" id="cl_car" value="4.0" step="0.1"></div>
-    <div><label class="small">Pickup &lt;</label><input type="number" id="cl_pickup" value="5.0" step="0.1"></div>
-    <div><label class="small">Van &lt;</label><input type="number" id="cl_van" value="6.5" step="0.1"></div>
-    <div><label class="small">Bus &lt;</label><input type="number" id="cl_bus" value="14.0" step="0.1"></div>
-    <div><label class="small">TruckS &lt;</label><input type="number" id="cl_truckS" value="8.0" step="0.1"></div>
-    <div><label class="small">Truck2 &lt;</label><input type="number" id="cl_truck2" value="10.5" step="0.1"></div>
-    <div><label class="small">Truck3 &lt;</label><input type="number" id="cl_truck3" value="14.0" step="0.1"></div>
-    <div><label class="small">Truck4+ ≥</label><input type="number" id="cl_truck4" value="14.0" step="0.1"></div>
+    <div><label class="small">موتورسیکلت &lt;</label><input type="number" id="cl_motor" value="2.4" step="0.1"></div>
+    <div><label class="small">سواری &lt;</label><input type="number" id="cl_car" value="4.0" step="0.1"></div>
+    <div><label class="small">وانت &lt;</label><input type="number" id="cl_pickup" value="5.0" step="0.1"></div>
+    <div><label class="small">ون &lt;</label><input type="number" id="cl_van" value="6.5" step="0.1"></div>
+    <div><label class="small">اتوبوس &lt;</label><input type="number" id="cl_bus" value="14.0" step="0.1"></div>
+    <div><label class="small">کامیون سبک &lt;</label><input type="number" id="cl_truckS" value="8.0" step="0.1"></div>
+    <div><label class="small">کامیون دو محور &lt;</label><input type="number" id="cl_truck2" value="10.5" step="0.1"></div>
+    <div><label class="small">کامیون سه محور &lt;</label><input type="number" id="cl_truck3" value="14.0" step="0.1"></div>
+    <div><label class="small">کامیون چهار محور و بیشتر ≥</label><input type="number" id="cl_truck4" value="14.0" step="0.1"></div>
   </div>
 
-  <h2 style="margin-top:14px; font-size:15px;">🔩 Axle Detection</h2>
+  <h2 style="margin-top:14px; font-size:15px;">تشخیص محور</h2>
   <div class="row">
-    <label>Peak Prominence (0-1):</label><input type="number" id="cl_prom" value="0.35" step="0.05">
-    <label>Min Axle Dist (ms):</label><input type="number" id="cl_axle_ms" value="80" step="10">
+    <label>برجستگی قله (۰ تا ۱)</label><input type="number" id="cl_prom" value="0.35" step="0.05">
+    <label>حداقل فاصلهٔ محورها (میلی‌ثانیه)</label><input type="number" id="cl_axle_ms" value="80" step="10">
   </div>
 
-  <h2 style="margin-top:14px; font-size:15px;">⏱️ Shape Timing (ms)</h2>
+  <h2 style="margin-top:14px; font-size:15px;">زمان‌بندی شکل سیگنال (میلی‌ثانیه)</h2>
   <div class="row">
-    <label>Rise Short:</label><input type="number" id="cl_rise_short" value="45" step="1">
-    <label>Rise Mid:</label><input type="number" id="cl_rise_mid" value="160" step="1">
-    <label>Rise Long:</label><input type="number" id="cl_rise_long" value="300" step="1">
+    <label>خیز کوتاه</label><input type="number" id="cl_rise_short" value="45" step="1">
+    <label>خیز متوسط</label><input type="number" id="cl_rise_mid" value="160" step="1">
+    <label>خیز بلند</label><input type="number" id="cl_rise_long" value="300" step="1">
   </div>
 
-  <h2 style="margin-top:14px; font-size:15px;">⚡ Energy & Crest</h2>
+  <h2 style="margin-top:14px; font-size:15px;">انرژی و ضریب قله</h2>
   <div class="grid-5">
-    <div><label class="small">Energy Low</label><input type="number" id="cl_energy_low" value="0.00001" step="0.00001"></div>
-    <div><label class="small">Energy Mid</label><input type="number" id="cl_energy_mid" value="0.00008" step="0.00001"></div>
-    <div><label class="small">Energy High</label><input type="number" id="cl_energy_high" value="0.00020" step="0.00001"></div>
-    <div><label class="small">Crest Spiky</label><input type="number" id="cl_crest_spiky" value="1.6" step="0.1"></div>
-    <div><label class="small">Crest Broad</label><input type="number" id="cl_crest_broad" value="1.2" step="0.1"></div>
+    <div><label class="small">انرژی کم</label><input type="number" id="cl_energy_low" value="0.00001" step="0.00001"></div>
+    <div><label class="small">انرژی متوسط</label><input type="number" id="cl_energy_mid" value="0.00008" step="0.00001"></div>
+    <div><label class="small">انرژی زیاد</label><input type="number" id="cl_energy_high" value="0.00020" step="0.00001"></div>
+    <div><label class="small">قلهٔ تیز</label><input type="number" id="cl_crest_spiky" value="1.6" step="0.1"></div>
+    <div><label class="small">قلهٔ پهن</label><input type="number" id="cl_crest_broad" value="1.2" step="0.1"></div>
   </div>
 
-  <h2 style="margin-top:14px; font-size:15px;">🎯 Symmetry & Width</h2>
+  <h2 style="margin-top:14px; font-size:15px;">تقارن و پهنا</h2>
   <div class="grid-4">
-    <div><label class="small">Skew Tol</label><input type="number" id="cl_skew_tol" value="0.35" step="0.01"></div>
-    <div><label class="small">Skew High</label><input type="number" id="cl_skew_high" value="0.75" step="0.01"></div>
-    <div><label class="small">COM Min</label><input type="number" id="cl_com_min" value="0.33" step="0.01"></div>
-    <div><label class="small">COM Max</label><input type="number" id="cl_com_max" value="0.50" step="0.01"></div>
+    <div><label class="small">تلرانس چولگی</label><input type="number" id="cl_skew_tol" value="0.35" step="0.01"></div>
+    <div><label class="small">چولگی زیاد</label><input type="number" id="cl_skew_high" value="0.75" step="0.01"></div>
+    <div><label class="small">حداقل مرکز جرم</label><input type="number" id="cl_com_min" value="0.33" step="0.01"></div>
+    <div><label class="small">حداکثر مرکز جرم</label><input type="number" id="cl_com_max" value="0.50" step="0.01"></div>
   </div>
   <div class="grid-4" style="margin-top:6px;">
-    <div><label class="small">Width Mid</label><input type="number" id="cl_width_mid" value="0.20" step="0.01"></div>
-    <div><label class="small">Width Wide</label><input type="number" id="cl_width_wide" value="0.40" step="0.01"></div>
-    <div><label class="small">Std High</label><input type="number" id="cl_std_high" value="0.35" step="0.01"></div>
-    <div><label class="small">Std Low</label><input type="number" id="cl_std_low" value="0.18" step="0.01"></div>
+    <div><label class="small">پهنای متوسط</label><input type="number" id="cl_width_mid" value="0.20" step="0.01"></div>
+    <div><label class="small">پهنای زیاد</label><input type="number" id="cl_width_wide" value="0.40" step="0.01"></div>
+    <div><label class="small">انحراف معیار زیاد</label><input type="number" id="cl_std_high" value="0.35" step="0.01"></div>
+    <div><label class="small">انحراف معیار کم</label><input type="number" id="cl_std_low" value="0.18" step="0.01"></div>
   </div>
 
   <div class="row" style="margin-top:12px;">
-    <button onclick="sendClassify()">💾 Apply SET_CLASSIFY</button>
+    <button onclick="sendClassify()">اعمال رده‌بندی</button>
   </div>
 </div>
 
 <div class="card" style="border-left: 4px solid #28a745;">
-  <h2>🛣️ Dual Loop & Speed Match</h2>
+  <h2>حلقهٔ دوگانه و تطبیق سرعت</h2>
   <div id="dualStatus" style="padding:8px; margin-bottom:10px; border-radius:6px; background:#fff3cd; border:1px solid #ffc107;">
     ⚪ Status unknown — request config first.
   </div>
   <div class="row">
-    <label>Dual Loop:</label><select id="cfg_dual"><option value="0">OFF</option><option value="1">ON</option></select>
-    <label>Distance (m):</label><input type="number" id="cfg_dist" value="0.4" step="0.1">
-    <label>Loop A Sensor:</label><select id="cfg_s1"><option value="0">Sensor 1</option><option value="1">Sensor 2</option></select>
-    <label>Loop A Ch:</label><select id="cfg_ch1"><option>0</option><option>1</option><option>2</option><option>3</option></select>
-    <label>Loop B Sensor:</label><select id="cfg_s2"><option value="0">Sensor 1</option><option value="1">Sensor 2</option></select>
-    <label>Loop B Ch:</label><select id="cfg_ch2"><option>0</option><option>1</option><option>2</option><option>3</option></select>
-    <button onclick="sendCFG()">Apply CONFIG</button>
+    <label>حلقهٔ دوگانه</label><select id="cfg_dual"><option value="0">خاموش</option><option value="1">روشن</option></select>
+    <label>فاصله (متر)</label><input type="number" id="cfg_dist" value="0.4" step="0.1">
+    <label>حسگر حلقهٔ اول</label><select id="cfg_s1"><option value="0">حسگر ۱</option><option value="1">حسگر ۲</option></select>
+    <label>کانال حلقهٔ اول</label><select id="cfg_ch1"><option>0</option><option>1</option><option>2</option><option>3</option></select>
+    <label>حسگر حلقهٔ دوم</label><select id="cfg_s2"><option value="0">حسگر ۱</option><option value="1">حسگر ۲</option></select>
+    <label>کانال حلقهٔ دوم</label><select id="cfg_ch2"><option>0</option><option>1</option><option>2</option><option>3</option></select>
+    <button onclick="sendCFG()">اعمال زوج حلقه</button>
   </div>
 </div>
 
 <div class="card">
-  <h2>📊 CPU Usage</h2>
-  <div class="small">Core 0: <span id="cpu0">0</span>% • Core 1: <span id="cpu1">0</span>%</div>
+  <h2>بار پردازنده</h2>
+  <div class="small">هستهٔ ۰ <span id="cpu0">0</span>٪ · هستهٔ ۱ <span id="cpu1">0</span>٪</div>
 </div>
 
-<div class="card" style="border-left: 4px solid #17a2b8;">
-  <h2>📈 Traffic Statistics</h2>
+<div class="card" id="traffic">
+  <h2>آمار ترافیک</h2>
   <div class="row">
-    <button onclick="sendCmd('GET_REPORT')">Get Report</button>
-    <button onclick="sendCmd('GET_REPORT|1')">Get Report + Clear</button>
-    <button class="danger" onclick="sendCmd('RESET_STATS')">Reset Stats</button>
+    <button onclick="sendCmd('GET_REPORT')">خواندن گزارش</button>
+    <button onclick="if(confirm('پس از خواندن گزارش، شمارنده‌ها صفر شوند؟')) sendCmd('GET_REPORT|1')">خواندن و صفر کردن</button>
+    <button class="danger" onclick="if(confirm('شمارنده‌های فعلی صفر شوند؟')) sendCmd('RESET_STATS')">صفر کردن شمارنده‌ها</button>
   </div>
   <div id="trafficReport" style="margin-top:10px; padding:10px; background:#e8f4f8; border-radius:6px; font-size:13px; display:none;"></div>
 </div>
 
 <div class="card" style="border-left: 4px solid #ffc107;">
-  <h2>⏱️ Report Settings</h2>
+  <h2>تنظیم گزارش‌ها</h2>
   <div class="row">
-    <label>Interval (min):</label><input type="number" id="rpt_interval" value="5" step="1" min="0">
-    <button onclick="sendReportInterval()">Set Interval</button>
-    <label>Auto Report:</label><select id="rpt_enable"><option value="1">ON</option><option value="0">OFF</option></select>
-    <button onclick="sendReportEnable()">Apply</button>
+    <label>فاصلهٔ گزارش (دقیقه)</label><input type="number" id="rpt_interval" value="5" step="1" min="0">
+    <button onclick="sendReportInterval()">اعمال فاصله</button>
+    <label>گزارش خودکار</label><select id="rpt_enable"><option value="1">روشن</option><option value="0">خاموش</option></select>
+    <button onclick="sendReportEnable()">اعمال</button>
   </div>
   <div class="row" style="margin-top:6px;">
-    <label>Clear on Report:</label><select id="rpt_clear"><option value="0">NO</option><option value="1">YES</option></select>
-    <button onclick="sendReportClear()">Apply</button>
+    <label>شروع شمارش تازه</label><select id="rpt_clear"><option value="0">خیر</option><option value="1">بله</option></select>
+    <button onclick="sendReportClear()">اعمال</button>
   </div>
 </div>
 
 <div class="card" style="border-left: 4px solid #dc3545;">
-  <h2>🚧 Traffic Rules</h2>
+  <h2>قوانین ترافیک</h2>
   <div class="row">
-    <label>Speed Limit:</label><input type="number" id="rule_speed" value="100" step="1">
-    <label>Tolerance:</label><input type="number" id="rule_tol" value="5" step="1">
-    <label>Min Distance (m):</label><input type="number" id="rule_dist" value="30" step="1">
+    <label>حد سرعت</label><input type="number" id="rule_speed" value="100" step="1">
+    <label>تلرانس</label><input type="number" id="rule_tol" value="5" step="1">
+    <label>حداقل فاصله (متر)</label><input type="number" id="rule_dist" value="30" step="1">
   </div>
   <div class="row" style="margin-top:6px;">
-    <label>Min Headway (s):</label><input type="number" id="rule_headway" value="1.2" step="0.1">
-    <label>Max Headway (ms):</label><input type="number" id="rule_maxheadway" value="20000" step="1000">
+    <label>حداقل فاصلهٔ زمانی (ثانیه)</label><input type="number" id="rule_headway" value="1.2" step="0.1">
+    <label>حداکثر فاصلهٔ زمانی (میلی‌ثانیه)</label><input type="number" id="rule_maxheadway" value="20000" step="1000">
   </div>
   <div class="row" style="margin-top:6px;">
-    <label>Straddle MS:</label><input type="number" id="rule_straddle_ms" value="100" step="10">
-    <label>Straddle Ratio:</label><input type="number" id="rule_straddle_ratio" value="0.25" step="0.05">
-    <label>Assume Speed (km/h):</label><input type="number" id="rule_assume" value="0" step="1">
-    <button onclick="sendRules()">Apply SET_RULES</button>
+    <label>مدت عبور از خط</label><input type="number" id="rule_straddle_ms" value="100" step="10">
+    <label>نسبت عبور از خط</label><input type="number" id="rule_straddle_ratio" value="0.25" step="0.05">
+    <label>سرعت فرضی (کیلومتر بر ساعت)</label><input type="number" id="rule_assume" value="0" step="1">
+    <button onclick="sendRules()">اعمال قوانین</button>
   </div>
 </div>
 
 <div class="card" style="border-left: 4px solid #6f42c1;">
-  <h2>🔗 Adjacent Loops (Lane Straddle)</h2>
+  <h2>حلقه‌های مجاور و عبور از خط</h2>
   <div class="row">
     <label>S1:</label><select id="adj_s1"><option value="0">S1</option><option value="1">S2</option></select>
-    <label>Ch1:</label><select id="adj_ch1"><option>0</option><option>1</option><option>2</option><option>3</option></select>
+    <label>کانال ۱</label><select id="adj_ch1"><option>0</option><option>1</option><option>2</option><option>3</option></select>
     <label>S2:</label><select id="adj_s2"><option value="0">S1</option><option value="1">S2</option></select>
-    <label>Ch2:</label><select id="adj_ch2"><option>0</option><option selected>1</option><option>2</option><option>3</option></select>
-    <label>Enable:</label><select id="adj_en"><option value="1">ON</option><option value="0">OFF</option></select>
-    <button onclick="sendAdjacent()">Apply SET_ADJACENT</button>
+    <label>کانال ۲</label><select id="adj_ch2"><option>0</option><option selected>1</option><option>2</option><option>3</option></select>
+    <label>فعال‌سازی</label><select id="adj_en"><option value="1">روشن</option><option value="0">خاموش</option></select>
+    <button onclick="sendAdjacent()">اعمال حلقه‌های مجاور</button>
   </div>
 </div>
 
 <div class="card" style="border-left: 4px solid #20c997;">
-  <h2>🗺️ Loop Geometry</h2>
+  <h2>چیدمان حلقه‌ها</h2>
   <div class="row">
-    <label>Site ID:</label><input type="text" id="geo_site" value="SITE-01" style="min-width:80px">
-    <label>Lanes:</label><input type="number" id="geo_lanes" value="4" min="1" max="8">
-    <label>Lane Width (m):</label><input type="number" id="geo_lane_w" value="3.5" step="0.1">
-    <label>Speed Limit:</label><input type="number" id="geo_speed" value="100" step="1">
-    <label>Direction (deg):</label><input type="number" id="geo_dir" value="0" step="1">
-    <button onclick="sendLoopGeometry()">Set Site Config</button>
+    <label>شناسهٔ محل</label><input type="text" id="geo_site" value="SITE-01" style="min-width:80px">
+    <label>تعداد خطوط</label><input type="number" id="geo_lanes" value="4" min="1" max="8">
+    <label>عرض خط (متر)</label><input type="number" id="geo_lane_w" value="3.5" step="0.1">
+    <label>حد سرعت</label><input type="number" id="geo_speed" value="100" step="1">
+    <label>جهت (درجه)</label><input type="number" id="geo_dir" value="0" step="1">
+    <button onclick="sendLoopGeometry()">اعمال چیدمان محل</button>
   </div>
   <div style="margin-top:8px; font-size:12px; color:#555;">
-    <b>Loop Map:</b> S1C0, S1C1, S1C2, S1C3, S2C0, S2C1, S2C2, S2C3
-    <button onclick="sendCmd('GET_LOOP_GEOMETRY')" style="margin-left:8px;">Refresh</button>
+    <b>نقشهٔ حلقه‌ها</b> S1C0, S1C1, S1C2, S1C3, S2C0, S2C1, S2C2, S2C3
+    <button onclick="sendCmd('GET_LOOP_GEOMETRY')" style="margin-left:8px;">به‌روزرسانی</button>
   </div>
   <div id="loopGeoStatus" style="margin-top:6px; padding:6px; background:#f0f0f0; border-radius:4px; font-size:12px; font-family:monospace; display:none;"></div>
 </div>
 
-<div class="card">
-  <h2>📨 Event Log & Classification Results</h2>
-  <div id="eventLog" class="event-log">[System] Ready</div>
+<section class="card" id="power"><h2>برق و باتری</h2>
+  <div class="row"><span class="kv">باتری <b id="pm_bat">—</b> ولت</span>
+  <span class="kv">پنل <b id="pm_sol">—</b> ولت</span>
+  <span class="kv">وضعیت <b id="pm_state">—</b></span>
+  <span class="kv">آخرین نمونه <b id="pm_age">—</b> ثانیه پیش</span>
+  <button type="button" class="secondary" onclick="sendCmd('GET_POWER')">خواندن ولتاژ</button></div>
+  <p id="pm_warn" class="status-warning" hidden>باتری ضعیف است؛ گزارش‌های دوره‌ای در زمان قطعی در صف فلش می‌مانند.</p>
+</section>
+<div class="card" id="activity">
+  <h2>رخدادها و نتایج رده‌بندی</h2>
+  <div id="eventLog" class="event-log" aria-label="فهرست فعالیت دستگاه"></div>
 </div>
-
+</main>
 <script>
+// Protocol field values may contain colons (for example ISO timestamps and URLs).
+function fields(parts) {
+  const values = Object.create(null);
+  for (const token of parts) {
+    const colon = token.indexOf(':');
+    if (colon > 0) values[token.slice(0, colon)] = token.slice(colon + 1);
+  }
+  return values;
+}
+function decodeMessage(raw) {
+  if (typeof raw !== 'string') return null;
+  let text = raw.trim(), topic = '', id = '', envelope = '';
+  if (text.startsWith('{')) {
+    try {
+      const wrapped = JSON.parse(text);
+      if (typeof wrapped.payload === 'string') {
+        text = wrapped.payload;
+        topic = typeof wrapped.topic === 'string' ? wrapped.topic : '';
+      }
+    } catch (_) { /* Keep unknown text visible. */ }
+  }
+  const match = /^(RSP|CMD)\|([^|]+)\|([\s\S]*)$/.exec(text);
+  if (match) { envelope = match[1]; id = match[2]; text = match[3]; }
+  const [type, ...parts] = text.split('|');
+  return {text, topic, id, envelope, type, parts, kv: fields(parts)};
+}
+const protocolLabels = {
+  report:'گزارش ترافیک', traffic:'عبور و سرعت', power:'برق و باتری', network:'شبکه',
+  ack:'پاسخ دستگاه', err:'خطا', sys:'سامانه', raw:'سایر', sent:'دستور ارسالی'
+};
+const vehicleLabels = {Unknown:'نامشخص', Motor:'موتورسیکلت', Car:'سواری', Pickup:'وانت',
+  Van:'ون', Bus:'اتوبوس', TruckS:'کامیون سبک', Truck2:'کامیون دو محور',
+  Truck3:'کامیون سه محور', 'Truck4+':'کامیون چهار محور و بیشتر'};
+const faNumber = new Intl.NumberFormat('fa-IR', {maximumFractionDigits:2});
+function localNumber(value) {
+  return value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : faNumber.format(Number(value));
+}
+function statusLabel(v) { return ({UP:'متصل', DOWN:'قطع', UNKNOWN:'نامشخص', on:'روشن', off:'خاموش'})[v] || v; }
+function messageKind(m) {
+  const t = m.type;
+  if (/(?:^|_)(?:ERROR|FAILED|REJECTED)(?:_|$)/.test(t) || /\[(?:ERR|ERROR)\]/i.test(t)
+      || m.kv.err || m.parts.includes('partial_failure')) return 'err';
+  if (t === 'TRAFFIC_REPORT') return 'report';
+  if (/^(EVENT|SPEED|SPEED_STATE|.*VIOLATION)$/.test(t)) return 'traffic';
+  if (t === 'POWER' || t.startsWith('BATTERY_')) return 'power';
+  if (m.envelope === 'RSP' || /(?:^|_)ACK(?:_|$)/.test(t)) return 'ack';
+  if (/^(MQTT_|WIFI|SYSTEM_STATUS|OTA_|GNSS|TIME|SMS|\[LTE\])/.test(t)) return 'network';
+  return 'raw';
+}
+function displayMessage(m) {
+  const v = m.kv, p = m.parts;
+  const details = [m.topic, m.id].filter(Boolean).join(' · ');
+  const suffix = details ? ' [' + details + ']' : '';
+  if (/^SET_MQTT_(?:CFG|CONFIG|FULL)/.test(m.type) || m.type === 'MQTT_CFG')
+    return m.type + ' · تنظیمات اتصال MQTT' + suffix;
+  if (m.type === 'TRAFFIC_REPORT')
+    return 'تعداد عبور: ' + localNumber(v.total) + ' · میانگین سرعت: ' + localNumber(v.avg_speed) + ' کیلومتر بر ساعت' + (v.ts ? ' · ' + v.ts : '') + suffix;
+  if (m.type === 'POWER') return v.valid === '0' ? 'هنوز نمونه‌ای از ولتاژ ثبت نشده است'
+    : 'باتری: ' + localNumber(v.bat) + ' ولت · پنل: ' + localNumber(v.sol) + ' ولت' + suffix;
+  if (m.type === 'BATTERY_LOW' || m.type === 'BATTERY_OK')
+    return (m.type === 'BATTERY_LOW' ? 'ولتاژ باتری پایین است' : 'ولتاژ باتری بازیابی شد') + ' · ' + localNumber(v.bat) + ' ولت' + suffix;
+  if (m.type === 'EVENT') {
+    const cls = v.class || v.vehicleClass || v.cls || p[4];
+    return 'عبور خودرو · ' + (p[0] || '—') + ' · ' + (vehicleLabels[cls] || cls || 'نامشخص') + suffix;
+  }
+  if (m.type === 'SPEED' || m.type === 'SPEED_STATE')
+    return 'زوج حلقه ' + localNumber(v.idx) + ' · سرعت ' + localNumber(v.speed) + ' کیلومتر بر ساعت' + suffix;
+  if (m.type === 'WIFI_AP' && v.idle_minutes !== undefined)
+    return 'مهلت بی‌استفاده بودن وای‌فای: ' + (v.idle_minutes === '0' ? 'بدون محدودیت' : localNumber(v.idle_minutes) + ' دقیقه') + suffix;
+  return m.text + suffix;
+}
+function element(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function logEntry(kind, text, date = new Date()) {
+  const row = element('div', null, 'entry');
+  row.dataset.kind = kind;
+  const payload = element('span', text);
+  payload.dir = 'auto';
+  row.append(element('time', date.toLocaleTimeString('fa-IR')), element('span', protocolLabels[kind] || protocolLabels.raw, 'badge'), payload);
+  return row;
+}
+function formatTrafficReport(container, message) {
+  const v = message.kv;
+  const metrics = element('div', null, 'metrics');
+  const summary = [['total','تعداد عبور',''], ['avg_speed','میانگین سرعت',' کیلومتر بر ساعت'],
+    ['dur_s','بازهٔ گزارش',' ثانیه'], ['speed_viol','تخلف سرعت',''],
+    ['dist_viol','تخلف فاصله',''], ['lane_viol','تخلف خط','']];
+  for (const [key,label,unit] of summary) {
+    const block = element('div');
+    block.append(element('span', label), element('strong', localNumber(v[key]) + (v[key] == null ? '' : unit)));
+    metrics.append(block);
+  }
+  const header = element('h3', 'گزارش ترافیک');
+  if (v.ts) { const ts = element('bdi', v.ts, 'mono'); ts.title = 'زمان ثبت گزارش'; header.append(' · ', ts); }
+  const table = element('table'), head = element('thead'), tr = element('tr'), body = element('tbody');
+  for (const label of ['ردهٔ خودرو','تعداد','میانگین سرعت (کیلومتر بر ساعت)']) tr.append(element('th',label));
+  head.append(tr);
+  for (const key of Object.keys(v).filter(k => k.endsWith('_cnt'))) {
+    const vehicle = key.slice(0,-4), row = element('tr');
+    row.append(element('td', vehicleLabels[vehicle] || vehicle), element('td',localNumber(v[key])), element('td',localNumber(v[vehicle + '_avg'])));
+    body.append(row);
+  }
+  table.append(head,body);
+  const wrap = element('div',null,'table-wrap');
+  if (body.childElementCount) wrap.append(table);
+  container.classList.add('report');
+  container.replaceChildren(header, metrics, wrap);
+  container.style.display = 'block';
+  container.hidden = false;
+}
+
+function updatePower(v) {
+  if (v.valid === '0') {
+    for (const id of ['pm_bat','pm_sol','pm_age','pm_state']) el(id).textContent = '—';
+    el('pm_warn').hidden = true;
+    return;
+  }
+  for (const [k,id] of [['bat','pm_bat'],['sol','pm_sol'],['age_s','pm_age']]) {
+    if (v[k] !== undefined) el(id).textContent = localNumber(v[k]);
+  }
+  if (v.low !== undefined) {
+    el('pm_state').textContent = v.low === '1' ? 'ضعیف' : 'عادی';
+    el('pm_warn').hidden = v.low !== '1';
+  }
+}
 // ------------------------------------------------------------
 //  Dashboard JavaScript – complete implementation
 // ------------------------------------------------------------
 
 let ws;
+let apState = null;
 const IP = window.location.hostname;
 
 // Data storage
@@ -379,30 +507,29 @@ let noiseData = { 0: {std:[0,0,0,0], rms:[0,0,0,0], pct:[0,0,0,0] }, 1: {std:[0,
 function el(id) { return document.getElementById(id); }
 
 function updateSystemStatus(data) {
-  const values = {};
-  data.substring('SYSTEM_STATUS|'.length).split('|').forEach(part => {
-    const i = part.indexOf(':');
-    if (i > 0) values[part.substring(0, i)] = part.substring(i + 1);
-  });
-  ['wifi','modem','network','data','mqtt'].forEach(key => {
+  const v = decodeMessage(data).kv;
+  for (const key of ['wifi','modem','network','data','mqtt']) {
+    const value = key === 'wifi' && apState !== null ? apState : v[key];
+    if (value === undefined) continue;
     const node = el('status_' + key);
-    if (!node || values[key] === undefined) return;
-    node.innerText = values[key];
-    node.className = values[key] === 'UP' ? 'status-connected' :
-                     values[key] === 'UNKNOWN' ? '' : 'status-disconnected';
-  });
+    node.textContent = statusLabel(value);
+    node.className = value === 'UP' || value === 'on' ? 'status-connected'
+      : value === 'UNKNOWN' ? '' : 'status-disconnected';
+  }
 }
 
 function connect() {
   ws = new WebSocket('ws://' + IP + ':81/');
   ws.onopen = () => {
-    el('connStatus').innerText = '🟢 Connected';
+    el('connStatus').innerText = 'متصل';
     el('connStatus').className = 'status-connected';
-    log('[System] Connected to WebSocket');
+    log('[System] ارتباط با دستگاه برقرار شد.');
     sendCmd('GET_SYSTEM_STATUS');
+    sendCmd('GET_WIFI_AP');
+    sendCmd('GET_POWER');
     refreshAllData();
     if (window._statusInterval) clearInterval(window._statusInterval);
-    window._statusInterval = setInterval(() => sendCmd('GET_SYSTEM_STATUS'), 5000);
+    window._statusInterval = setInterval(() => sendCmd('GET_SYSTEM_STATUS'), 15000);
     // start periodic updates
     // if (window._refreshInterval) clearInterval(window._refreshInterval);
     // window._refreshInterval = setInterval(() => {
@@ -413,30 +540,36 @@ function connect() {
     // }, 2000);
   };
   ws.onclose = () => {
-    el('connStatus').innerText = '🔴 Disconnected';
+    apState = null;
+    if (window._statusInterval) clearInterval(window._statusInterval);
+    for (const key of ['wifi','modem','network','data','mqtt']) el('status_' + key).textContent = '—';
+    el('connStatus').innerText = 'قطع · تلاش دوباره';
     el('connStatus').className = 'status-disconnected';
-    log('[System] Disconnected. Reconnecting in 3s...');
+    log('[System] ارتباط قطع شد. تلاش برای اتصال دوباره…');
     if (window._refreshInterval) clearInterval(window._refreshInterval);
     setTimeout(connect, 3000);
   };
-  ws.onerror = () => log('[System] WebSocket Error');
+  ws.onerror = () => log('[System] خطای ارتباط');
   ws.onmessage = (e) => handleMessage(e.data);
 }
 
 function log(msg) {
-  // Drop high-rate sensor frames so the log stays useful.
-  if (typeof msg === 'string' && msg.indexOf('SENSOR_DATA|') === 0) return;
-  const logEl = el('eventLog');
-  const time = new Date().toLocaleTimeString();
-  logEl.innerHTML = '[' + time + '] ' + msg + '<br>' + logEl.innerHTML;
-  if (logEl.children.length > 200) logEl.lastElementChild?.remove();
+  const box = el('eventLog');
+  const raw = String(msg);
+  if (raw.startsWith('SENSOR_DATA|')) return;
+  const sent = raw.startsWith('[Sent] ');
+  const system = raw.startsWith('[System] ');
+  const m = decodeMessage(raw.replace(/^\[(?:Msg|Ack|Sent|System)\] /, ''));
+  const kind = sent ? 'sent' : system ? (/خطا/.test(raw) ? 'err' : 'sys') : messageKind(m);
+  box.prepend(logEntry(kind, displayMessage(m)));
+  if (box.childElementCount > 200) box.lastElementChild.remove();
 }
 
 function sendCmd(cmd) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(cmd);
     log('[Sent] ' + cmd);
-  }
+  } else { log('[System] ارتباط با دستگاه قطع است.'); }
 }
 
 function setWsDataStream(enabled) {
@@ -531,6 +664,7 @@ function sendLoopGeometry() {
 }
 
 function refreshAllData() {
+  sendCmd('GET_REPORT_CFG');
   sendCmd('GET_STATUS');
   sendCmd('GET_NOISE');
   sendCmd('GET_SPEED_CONFIG');
@@ -543,6 +677,16 @@ function refreshAllData() {
 
 // -------------------- Message parser --------------------
 function handleMessage(data) {
+  const message = decodeMessage(data);
+  if (!message) return;
+  data = message.text;
+  if (message.type === 'WIFI_AP' && message.kv.state !== undefined) {
+    apState = message.kv.state;
+    el('status_wifi').textContent = statusLabel(apState);
+    return;
+  }
+  if (message.type === 'POWER') { updatePower(message.kv); return; }
+  if (message.type === 'BATTERY_LOW' || message.type === 'BATTERY_OK') { log(message.text); return; }
   if (data.startsWith('SYSTEM_STATUS|')) {
     updateSystemStatus(data);
   } else if (data.startsWith('SENSOR_DATA|')) {
@@ -579,8 +723,13 @@ function handleMessage(data) {
     state.innerText = enabled ? 'Enabled' : 'Disabled';
     state.className = enabled ? 'status-connected' : 'status-warning';
     log('[Ack] ' + data);
-  } else if (data.startsWith('TRAFFIC_REPORT')) {
-    parseTrafficReport(data);
+  } else if (message.type === 'TRAFFIC_REPORT') {
+    formatTrafficReport(el('trafficReport'), message);
+    log(message.text);
+  } else if (message.type === 'REPORT_CFG' && message.parts.length >= 3) {
+    el('rpt_enable').value = message.parts[0];
+    el('rpt_interval').value = Number(message.parts[1]) / 60000;
+    el('rpt_clear').value = message.parts[2];
   } else if (data.startsWith('CALIB_STATUS')) {
     parseCalibStatus(data);
   } else if (data.startsWith('LOOP_GEOMETRY')) {
@@ -657,7 +806,7 @@ function updateSensorTable() {
     for (let s=0; s<2; s++) {
       for (let ch=0; ch<4; ch++) {
         const row = table.insertRow();
-        row.innerHTML = `<td>S${s + 1}</td><td>C${ch}</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>---</td><td><button type="button" onclick="sendChannelCalibration(${s}, ${ch})">Calibrate</button></td>`;
+        row.innerHTML = `<td>S${s + 1}</td><td>C${ch}</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>---</td><td><button type="button" onclick="sendChannelCalibration(${s}, ${ch})">کالیبره کن</button></td>`;
       }
     }
   }
@@ -739,7 +888,7 @@ function parseSpeedMessage(data) {
     const statusDiv = el('dualStatus');
     if (statusDiv && values.dual !== undefined) {
       const dualOn = values.dual === '1';
-      statusDiv.innerHTML = '🟢 Pair 0 ' + (dualOn ? 'ON' : 'OFF') +
+      statusDiv.textContent = '🟢 Pair 0 ' + (dualOn ? 'ON' : 'OFF') +
         ' | Speed: ' + (values.speed || '--') + ' km/h' +
         ' | Type: ' + (values.type || '--') +
         ' | Delay: ' + (values.delay || '--') + ' ms';
@@ -809,35 +958,7 @@ function parseConfig(data) {
 }
 
 // -------- TRAFFIC_REPORT --------
-function parseTrafficReport(data) {
-  const div = el('trafficReport');
-  div.style.display = 'block';
-  const parts = data.split('|');
-  let html = '<b>Traffic Report</b><br>';
-  const labels = {
-    dur_s: 'Duration', total: 'Total Vehicles', avg_speed: 'Avg Speed',
-    speed_viol: 'Speed Violations', dist_viol: 'Distance Violations', lane_viol: 'Lane Violations'
-  };
-  for (let i = 1; i < parts.length; i++) {
-    const kv = parts[i].split(':');
-    if (kv.length !== 2) continue;
-    const key = kv[0], val = kv[1];
-    if (labels[key]) {
-      html += '<b>' + labels[key] + ':</b> ' + val;
-      if (key === 'avg_speed') html += ' km/h';
-      if (key === 'dur_s') html += 's';
-      html += '<br>';
-    } else if (key.endsWith('_cnt')) {
-      const cls = key.replace('_cnt', '');
-      html += '<b>' + cls + ':</b> ' + val + ' vehicles';
-    } else if (key.endsWith('_avg')) {
-      const cls = key.replace('_avg', '');
-      html += ' (avg ' + val + ' km/h)<br>';
-    }
-  }
-  div.innerHTML = html;
-  log('[Report] Traffic report received');
-}
+
 
 // -------- RULES_ACK --------
 function parseRulesAck(data) {
@@ -928,34 +1049,21 @@ function parseCalibStatus(data) {
 
 // -------- LOOP_GEOMETRY --------
 function parseLoopGeometry(data) {
-  if (data.startsWith('LOOP_GEOMETRY_ACK')) {
-    log('[Ack] ' + data);
-    return;
+  const message = decodeMessage(data);
+  if (message.type === 'LOOP_GEOMETRY_ACK') { log(data); return; }
+  const v = message.kv;
+  for (const [key,id] of [['site','geo_site'],['lanes','geo_lanes'],['lane_w','geo_lane_w'],['speed_limit','geo_speed'],['dir','geo_dir']]) {
+    if (v[key] !== undefined) el(id).value = v[key];
   }
-  const div = el('loopGeoStatus');
-  div.style.display = 'block';
-  const parts = data.split('|');
-  let html = '<b>Loop Geometry</b><br>';
-  for (let i = 1; i < parts.length; i++) {
-    const kv = parts[i].split(':');
-    if (kv.length === 2) {
-      const k = kv[0], v = kv[1];
-      if (k === 'site') { el('geo_site').value = v; html += '<b>Site:</b> ' + v + '<br>'; }
-      else if (k === 'lanes') { el('geo_lanes').value = v; html += '<b>Lanes:</b> ' + v + '<br>'; }
-      else if (k === 'lane_w') { el('geo_lane_w').value = v; html += '<b>Lane Width:</b> ' + v + 'm<br>'; }
-      else if (k === 'speed_limit') { el('geo_speed').value = v; html += '<b>Speed Limit:</b> ' + v + ' km/h<br>'; }
-      else if (k === 'dir') { el('geo_dir').value = v; html += '<b>Direction:</b> ' + v + '°<br>'; }
-      else if (k === 'loops') { html += '<b>Loop Count:</b> ' + v + '<br>'; }
-      else if (k.startsWith('S') && k.includes('C')) {
-        html += '<b>' + k + '</b>: lane=' + v.split('/')[2].replace('l','') +
-                ' x=' + v.split('/')[3].replace('x','') + 'm' +
-                ' y=' + v.split('/')[4].replace('y','') + 'm' +
-                ' adj=' + v.split('/')[5].replace('adj','') + '<br>';
-      }
-    }
+  const container = el('loopGeoStatus');
+  container.replaceChildren(element('strong', 'چیدمان حلقه‌ها'));
+  if (v.site) container.append(element('p', 'شناسهٔ محل: ' + v.site));
+  for (const key of Object.keys(v).filter(k => /^S[12]C[0-3]$/.test(k))) {
+    const line = element('p', key + ' · ' + v[key]);
+    line.dir = 'ltr';
+    container.append(line);
   }
-  div.innerHTML = html;
-  log('[Geometry] Loop geometry received');
+  container.style.display = 'block';
 }
 
 // initialize connection
