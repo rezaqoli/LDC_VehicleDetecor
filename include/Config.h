@@ -102,9 +102,9 @@ extern char mqttTopicCommandResponses[64];  // Topic for command responses
 #define SOLAR_PIN          2   // ADC1_CH1
 #define VOLTAGE_DIVIDER_R1 150.0f
 #define VOLTAGE_DIVIDER_R2 10.0f
-#define BATTERY_LOW_V      9.0f
-#define BATTERY_OK_V       9.5f
-#define POWER_SAMPLE_AVG   32
+#define BATTERY_LOW_V      12.0f
+#define BATTERY_OK_V       12.0f
+#define POWER_SAMPLE_AVG   5
 #define POWER_PERIOD_MS    5*60000UL
 
 // ============================================================

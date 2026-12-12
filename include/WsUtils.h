@@ -15,6 +15,8 @@ void wsSend(const char *msg);
 void wsSendToClient(uint8_t num, const char *msg);
 void wsBroadcast(const char *msg);
 void wsLoop();
+void wsStart();
+void wsStop();
 void sendCombinedWebSocketData(const SensorDataSnapshot &data);
 
 // ============================================================

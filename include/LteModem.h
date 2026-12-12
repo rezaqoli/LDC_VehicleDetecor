@@ -14,6 +14,9 @@ extern bool lteInitialized;
 extern bool lteGprsConnected;
 
 bool takeModem(uint32_t timeoutMs);
+bool modemIsSleeping();
+// Self-suspends while sleep is latched. Call without holding modemMutex.
+void waitWhileModemSleeping();
 void giveModem();
 bool modemMutexReady();
 void modemMutexInit();
@@ -52,6 +55,8 @@ enum class GnssState : uint8_t
   RUNNING  = 2,
 };
 
+// Hold the modem reset pin LOW and deny modem access until reboot.
+void hardwareSleepModem();
 void          gnssInit();
 const GnssFix &gnssGetLastFix();
 GnssState      gnssGetState();

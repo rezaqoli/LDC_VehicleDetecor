@@ -604,16 +604,130 @@ bool VehicleDetector::feed(uint32_t raw, uint32_t ts_us, EventResult &result)
 // ============================================================
 // Feature Extraction
 // ============================================================
+VehicleShape VehicleDetector::extractVehicleShape(const float *samples, uint32_t count, bool complete)
+{
+    VehicleShape out;
+    out.truncated = !complete;
+    if (!complete || !samples || count < 20 || count > MAX_SIGNAL) return out;
+    float peak = 0.0f;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (!isfinite(samples[i])) return out;
+        peak = fmaxf(peak, samples[i]);
+    }
+    if (peak <= 1e-8f) return out;
+
+    // Trim only quiet endpoints. Internal valleys must remain in the profile.
+    uint32_t first = 0, last = count - 1;
+    while (first < last && samples[first] < 0.1f * peak) ++first;
+    while (last > first && samples[last] < 0.1f * peak) --last;
+    if (last - first + 1 < 20) return out;
+
+    // Resample before five-point smoothing: the filter spans a fixed fraction
+    // of the vehicle passage rather than changing with speed/sample count.
+    constexpr int N = 64;
+    float raw[N], smooth[N];
+    for (int i = 0; i < N; ++i) {
+        float position = first + (last - first) * (float)i / (N - 1);
+        uint32_t lo = (uint32_t)position;
+        uint32_t hi = lo < last ? lo + 1 : last;
+        float fraction = position - lo;
+        raw[i] = fmaxf(0.0f, samples[lo] * (1.0f - fraction) + samples[hi] * fraction) / peak;
+    }
+    float smoothPeak = 0.0f;
+    for (int i = 0; i < N; ++i) {
+        float sum = 0.0f;
+        int used = 0;
+        for (int j = i - 2; j <= i + 2; ++j) {
+            if (j >= 0 && j < N) { sum += raw[j]; ++used; }
+        }
+        smooth[i] = sum / used;
+        smoothPeak = fmaxf(smoothPeak, smooth[i]);
+    }
+    if (smoothPeak <= 1e-8f) return out;
+    float energy = 0.0f, weight = 0.0f, moment = 0.0f;
+    int middleCount = 0, occupiedMiddle = 0, broad = 0;
+    for (int i = 0; i < N; ++i) {
+        smooth[i] /= smoothPeak;
+        const float x = smooth[i], e = x * x;
+        energy += e;
+        weight += x;
+        moment += x * i / (N - 1);
+        if (i < N / 3) out.energy_front += e;
+        else if (i < 2 * N / 3) out.energy_middle += e;
+        else out.energy_rear += e;
+        if (x >= 0.5f) ++broad;
+        if (i >= N / 5 && i < 4 * N / 5) {
+            ++middleCount;
+            if (x >= 0.35f) ++occupiedMiddle;
+        }
+    }
+    if (energy <= 1e-8f || weight <= 1e-8f) return out;
+    out.energy_front /= energy;
+    out.energy_middle /= energy;
+    out.energy_rear /= energy;
+    out.center = moment / weight;
+    out.continuity = (float)occupiedMiddle / middleCount;
+    out.broad_fraction = (float)broad / N;
+    float variance = 0.0f, third = 0.0f;
+    for (int i = 0; i < N; ++i) {
+        float d = (float)i / (N - 1) - out.center;
+        variance += smooth[i] * d * d / weight;
+        third += smooth[i] * d * d * d / weight;
+    }
+    if (variance > 1e-8f) out.temporal_skew = third / powf(variance, 1.5f);
+
+    // Search interior troughs with substantial lobes on BOTH sides. Select
+    // the strongest depth*width evidence, not a single noisy minimum.
+    float bestEvidence = 0.0f;
+    for (int v = N / 6; v < 5 * N / 6; ++v) {
+        if (smooth[v] > smooth[v - 1] || smooth[v] > smooth[v + 1]) continue;
+        int left = 0, right = N - 1;
+        for (int i = 1; i < v; ++i) if (smooth[i] > smooth[left]) left = i;
+        for (int i = v + 1; i < N; ++i) if (smooth[i] > smooth[right]) right = i;
+        float smallerPeak = fminf(smooth[left], smooth[right]);
+        if (left >= v || right <= v || smallerPeak < 0.35f || right - left < N / 5) continue;
+        float depth = 1.0f - smooth[v] / smallerPeak;
+        if (depth < 0.5f) continue;
+        int a = v, b = v;
+        while (a > left && smooth[a - 1] < 0.5f * smallerPeak) --a;
+        while (b < right && smooth[b + 1] < 0.5f * smallerPeak) ++b;
+        float width = (float)(b - a + 1) / N;
+        float evidence = depth * width;
+        if (evidence <= bestEvidence) continue;
+        bestEvidence = evidence;
+        out.valley_depth = depth;
+        out.valley_width = width;
+        float before = 0.0f, after = 0.0f;
+        for (int i = 0; i < a; ++i) before += smooth[i] * smooth[i];
+        for (int i = b + 1; i < N; ++i) after += smooth[i] * smooth[i];
+        out.valley_left_energy = before / energy;
+        out.valley_right_energy = after / energy;
+    }
+    out.valid = true;
+    return out;
+}
+
 void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
 {
     int n = signal_cnt_;
+    // Validate before indexing the fixed buffer or doing any arithmetic. A
+    // rejected capture is represented by zero samples and finite zero features.
+    bool invalidCapture = n <= 0 || n > MAX_SIGNAL ||
+        !isfinite(ev_peak_dev_) || ev_peak_dev_ <= 0.0f ||
+        (uint32_t)(ev_peak_us_ - ev_start_us_) > (uint32_t)(end_us - ev_start_us_);
+    if (!invalidCapture) {
+        for (int i = 0; i < n; ++i) {
+            if (!isfinite(signal_[i])) { invalidCapture = true; break; }
+        }
+    }
+    if (invalidCapture) n = 0;
     // The caller reuses EventResult storage. Never inherit length or disabled
     // spectral features from a previous vehicle.
     ev.estimated_length_m = 0.0f;
     ev.dft_re = ev.dft_im = ev.spectral_flatness = ev.dominant_freq_hz = 0.0f;
     ev.shape = extractVehicleShape(signal_, (uint32_t)n, !waveform_incomplete_);
     ev.start_us = ev_start_us_;
-    ev.peak_us = ev_peak_us_;
+    ev.peak_us = invalidCapture ? ev_start_us_ : ev_peak_us_;
     ev.end_us = end_us;
     ev.duration_ms = (end_us - ev_start_us_) / 1000.0f;
     ev.sample_count = (uint32_t)n;
@@ -621,6 +735,10 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
     ev.spatial_speed_ms = 0.0f;
     strncpy(ev.channel_id, id_, sizeof(ev.channel_id) - 1);
     ev.channel_id[sizeof(ev.channel_id) - 1] = '\0';
+    strcpy(ev.vehicle_class, "Unknown");
+    // Unused waveform slots must not expose the previous vehicle on reuse.
+    memset(ev.time_sig, 0, sizeof(ev.time_sig));
+    memset(ev.resampled_sig, 0, sizeof(ev.resampled_sig));
 
     if (dual_loop_mode_)
     {
@@ -632,16 +750,10 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
     }
 
     // --- Basic stats ---
-    int peak_idx = 0;
     ev.num_peaks = 0;
-    for (int i = 1; i < n; i++)
-    {
-        if (signal_[i] > signal_[peak_idx])
-            peak_idx = i;
-    }
-    ev.peak_dev = ev_peak_dev_;
-    ev.rise_ms = (ev_peak_us_ - ev_start_us_) / 1000.0f;
-    ev.decay_ms = (end_us - ev_peak_us_) / 1000.0f;
+    ev.peak_dev = invalidCapture ? 0.0f : ev_peak_dev_;
+    ev.rise_ms = invalidCapture ? 0.0f : (ev_peak_us_ - ev_start_us_) / 1000.0f;
+    ev.decay_ms = invalidCapture ? 0.0f : (end_us - ev_peak_us_) / 1000.0f;
 
     // Signal features -- the former implementation had these calculations
     // commented out. They must be populated before shape-based classification.
@@ -700,44 +812,61 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
     const float min_peak_height = fmaxf(cfg_.peak_prominence_abs, ev.peak_dev * 0.25f);
     int peak_indices[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     int peak_count = 0;
+    // Clamp before converting to int (NaN/huge config values are not valid
+    // integer conversions). Zero spacing still means distinct sample indices.
+    const float spacing = isfinite(cfg_.min_axle_distance_ms) ?
+        cfg_.min_axle_distance_ms / SAMPLING_MS : 1.0f;
+    const int min_spacing_samples = (int)ceilf(clampf(spacing, 1.0f, (float)MAX_SIGNAL));
 
-    for (int i = 1; i < n - 1 && peak_count < 8; i++)
+    for (int i = 1; i < n - 1; i++)
     {
-        if (!(signal_[i] >= signal_[i - 1] && signal_[i] >= signal_[i + 1]))
+        if (signal_[i] <= signal_[i - 1])
+            continue;
+        const int first = i;
+        while (i + 1 < n && signal_[i + 1] == signal_[first]) ++i;
+        const int last = i;
+        if (last + 1 >= n || signal_[last] <= signal_[last + 1]) continue;
+        const int candidate = first + (last - first) / 2;
+
+        if (signal_[candidate] < min_peak_height)
             continue;
 
-        if (signal_[i] < min_peak_height)
-            continue;
-
-        float left_min = signal_[i];
-        for (int L = i - 1; L >= 0; --L)
+        // Prominence stops at an equal or taller neighbouring peak. Quiet endpoints
+        // beyond it must not make a shallow ripple look like a separate lobe.
+        float left_min = signal_[candidate];
+        for (int L = first - 1; L >= 0; --L)
         {
+            if (signal_[L] >= signal_[candidate]) break;
             if (signal_[L] < left_min)
                 left_min = signal_[L];
         }
 
-        float right_min = signal_[i];
-        for (int R = i + 1; R < n; ++R)
+        float right_min = signal_[candidate];
+        for (int R = last + 1; R < n; ++R)
         {
+            if (signal_[R] >= signal_[candidate]) break;
             if (signal_[R] < right_min)
                 right_min = signal_[R];
         }
 
-        float prominence = signal_[i] - fmaxf(left_min, right_min);
+        float prominence = signal_[candidate] - fmaxf(left_min, right_min);
         if (prominence < min_prominence)
             continue;
 
         if (peak_count > 0)
         {
-            const int min_spacing_samples = (int)ceilf(cfg_.min_axle_distance_ms / SAMPLING_MS);
-            if ((i - peak_indices[peak_count - 1]) < min_spacing_samples)
+            if ((candidate - peak_indices[peak_count - 1]) < min_spacing_samples) {
+                if (signal_[candidate] > signal_[peak_indices[peak_count - 1]])
+                    peak_indices[peak_count - 1] = candidate;
                 continue;
+            }
         }
 
-        peak_indices[peak_count++] = i;
+        if (peak_count < 8) peak_indices[peak_count++] = candidate;
     }
 
-    if (peak_count == 0 && ev.peak_dev >= effective_absolute_min_dev_)
+    if (n > 0 && peak_count == 0 && ev.peak_dev > 0.0f &&
+        ev.peak_dev >= effective_absolute_min_dev_)
         peak_count = 1;
 
     ev.num_peaks = peak_count;
@@ -817,7 +946,8 @@ void VehicleDetector::extract_features(uint32_t end_us, EventResult &ev)
                fmaxf(effective_enter_thresh_, 1e-6f) * 20.0f));
 
     // --- Length estimation (single loop fallback) ---
-    if (n > 1 && !dual_loop_mode_)
+    if (n > 1 && !dual_loop_mode_ && isfinite(cfg_.default_speed_kmh) &&
+        cfg_.default_speed_kmh > 0.0f)
     {
         float speed_ms = cfg_.default_speed_kmh * 1000.0f / 3600.0f;
         ev.estimated_length_m = (ev.duration_ms / 1000.0f) * speed_ms;
@@ -844,8 +974,11 @@ void VehicleDetector::classify(EventResult &ev)
 
     // Unknown is a meaningful fallback: do not classify malformed events.
     const bool validEvent = isfinite(ev.duration_ms) && ev.duration_ms > 0.0f &&
-                            ev.sample_count > 0 && isfinite(ev.peak_dev) &&
-                            ev.peak_dev >= 0.0f;
+                            ev.sample_count > 0 && ev.sample_count <= EventResult::MAX_EVENT_SIGNAL &&
+                            isfinite(ev.peak_dev) && ev.peak_dev > 0.0f &&
+                            ev.num_peaks >= 0 && ev.num_peaks <= 8 &&
+                            isfinite(ev.mean_dev) && isfinite(ev.std_dev) && ev.std_dev >= 0.0f &&
+                            isfinite(ev.energy) && ev.energy >= 0.0f && isfinite(ev.area);
     if (!validEvent) {
         strncpy(ev.vehicle_class, "Unknown", sizeof(ev.vehicle_class) - 1);
         ev.vehicle_class[sizeof(ev.vehicle_class) - 1] = '\0';
@@ -896,7 +1029,7 @@ void VehicleDetector::classify(EventResult &ev)
                            30.0f,                     4.5f, 1.50f);
     // Length only admits a bus candidate; it cannot establish body type.
     const bool busLengthCandidate = validLength && isfinite(cfg_.bus_max_len) &&
-        cfg_.bus_max_len > 10.5f && len >= 10.5f && len <= cfg_.bus_max_len;
+        cfg_.bus_max_len >= 10.5f && len >= 10.5f && len <= cfg_.bus_max_len;
     if (busLengthCandidate) score[BUS] += 1.5f * lengthWeight;
 
     // Peaks are NOT an exact axle counter with a single inductive loop.
@@ -922,7 +1055,7 @@ void VehicleDetector::classify(EventResult &ev)
     }
 
     // Statistical shape evidence must be finite and non-degenerate.
-    const bool shapeAvailable = ev.sample_count >= 3 &&
+    const bool shapeAvailable = !ev.shape.truncated && ev.sample_count >= 3 &&
         isfinite(ev.mean_dev) && isfinite(ev.std_dev) &&
         isfinite(ev.energy) && ev.std_dev > 1e-8f &&
         ev.energy > 1e-12f;
@@ -1028,11 +1161,17 @@ void VehicleDetector::classify(EventResult &ev)
     // Shape is extracted once and travels with the queued event. Do not read
     // signal_ here: reclassification may happen after the next vehicle starts.
     const VehicleShape &body = ev.shape;
+    auto validRatio = [](float value) {
+        return isfinite(value) && value >= 0.0f && value <= 1.0f;
+    };
     const bool bodyAvailable = body.valid && !body.truncated && shapeAvailable &&
-        isfinite(body.valley_depth) && isfinite(body.valley_width) &&
-        isfinite(body.energy_front) && isfinite(body.energy_middle) &&
-        isfinite(body.energy_rear) && isfinite(body.center) &&
-        isfinite(body.continuity) && isfinite(body.broad_fraction) &&
+        validRatio(body.valley_depth) && validRatio(body.valley_width) &&
+        validRatio(body.valley_left_energy) && validRatio(body.valley_right_energy) &&
+        validRatio(body.energy_front) && validRatio(body.energy_middle) &&
+        validRatio(body.energy_rear) && validRatio(body.center) &&
+        validRatio(body.continuity) && validRatio(body.broad_fraction) &&
+        fabsf(body.energy_front + body.energy_middle + body.energy_rear - 1.0f) <= 0.001f &&
+        body.valley_left_energy + body.valley_right_energy <= 1.001f &&
         isfinite(body.temporal_skew);
     const bool articulationLike = bodyAvailable &&
         body.valley_depth >= 0.55f && body.valley_width >= 0.04f &&

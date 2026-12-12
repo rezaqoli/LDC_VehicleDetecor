@@ -2,6 +2,7 @@
 #include "WsUtils.h"
 #include <cstring>
 #include <ctime>
+#include <atomic>
 
 char lte_apn[32] = "shatelmobile";
 
@@ -15,6 +16,17 @@ SemaphoreHandle_t modemMutex = nullptr;
 
 bool lteInitialized = false;
 bool lteGprsConnected = false;
+
+// Sleep remains latched until reboot.
+static std::atomic<bool> s_modemSleeping{false};
+
+bool modemIsSleeping() { return s_modemSleeping.load(); }
+
+void waitWhileModemSleeping()
+{
+  // Only call at task boundaries, without holding modemMutex.
+  while (modemIsSleeping()) vTaskSuspend(nullptr);
+}
 
 // When true the OTA task owns the modem exclusively.  Every other
 // task must not touch the modem at all — takeModem() bails out
@@ -45,6 +57,7 @@ bool modemMutexReady()
 /** @brief Implements the take modem operation. */
 bool takeModem(uint32_t timeoutMs)
 {
+  if (modemIsSleeping()) return false;
   if (s_otaModemExclusive && xTaskGetCurrentTaskHandle() != s_otaOwnerTask)
   {
     // OTA is flashing — only the OTA task itself may touch the modem.
@@ -59,6 +72,12 @@ bool takeModem(uint32_t timeoutMs)
   if (xSemaphoreTake(modemMutex, pdMS_TO_TICKS(timeoutMs)) != pdTRUE)
   {
     Serial.printf("[LTE] WARN: takeModem timeout after %u ms\n", (unsigned)timeoutMs);
+    return false;
+  }
+  // Recheck after waiting: sleep may have been requested in the meantime.
+  if (modemIsSleeping())
+  {
+    xSemaphoreGive(modemMutex);
     return false;
   }
   return true;
@@ -178,6 +197,7 @@ static bool initEc200u()
 // ============================================================
 static void hardwareResetModem()
 {
+  if (!takeModem(1000)) return;
   Serial.println("[LTE] Hardware-resetting modem (MODEM_RESET_PIN)...");
   wsSend("[LTE] Hardware-resetting modem (MODEM_RESET_PIN)...");
   digitalWrite(MODEM_RESET_PIN, LOW);
@@ -186,6 +206,21 @@ static void hardwareResetModem()
   vTaskDelay(pdMS_TO_TICKS(3000));
   lteInitialized = false;
   lteGprsConnected = false;
+  giveModem();
+}
+
+void hardwareSleepModem()
+{
+  if (s_modemSleeping.exchange(true)) return;
+  // Block new users first, then let the current transaction finish.
+  if (modemMutex) xSemaphoreTake(modemMutex, portMAX_DELAY);
+  Serial.println("[LTE] Putting modem to sleep...");
+  wsSend("[LTE] Putting modem to sleep...");
+  pinMode(MODEM_RESET_PIN, OUTPUT);
+  digitalWrite(MODEM_RESET_PIN, LOW);
+  lteInitialized = false;
+  lteGprsConnected = false;
+  giveModem();
 }
 
 // ============================================================
@@ -221,6 +256,11 @@ void taskLTEInit(void *)
     return;
   }
 
+  if (!takeModem(1000))
+  {
+    vTaskDelete(nullptr);
+    return;
+  }
   pinMode(MODEM_RESET_PIN, OUTPUT);
   digitalWrite(MODEM_RESET_PIN, HIGH);
   vTaskDelay(pdMS_TO_TICKS(3000));
@@ -235,19 +275,12 @@ void taskLTEInit(void *)
   {
     Serial.println("[LTE] FATAL: EC200 USB AT interface not found");
     wsSend("[LTE] FATAL: EC200 USB AT interface not found");
+    giveModem();
     vTaskDelete(nullptr);
     return;
   }
   vTaskDelay(pdMS_TO_TICKS(500));
 #endif
-
-  if (!takeModem(1000))
-  {
-    Serial.println("[LTE] Failed to lock modem");
-    wsSend("[LTE] Failed to lock modem");
-    vTaskDelete(nullptr);
-    return;
-  }
 
   Serial.println("[LTE] Initializing modem...");
   wsSend("[LTE] Initializing modem...");
@@ -300,7 +333,9 @@ void taskLTEStatusMonitor(void *)
 
   while (true)
   {
+    waitWhileModemSleeping();
     vTaskDelayUntil(&wake, pdMS_TO_TICKS(60000));
+    waitWhileModemSleeping();
 
     if (otaIsModemExclusive()) { dataDownStreak = 0; continue; } // don't fight OTA
     if (!lteInitialized)
@@ -331,7 +366,7 @@ void taskLTEStatusMonitor(void *)
 
       if (dataDownStreak >= DATA_DOWN_THRESHOLD)
       {
-        // Release the mutex before the hardware reset (which touches GPIO only).
+        // The reset helper takes the mutex and rechecks the sleep state.
         giveModem();
         Serial.printf("[LTE] Data has been DOWN for %u minutes — resetting modem.\n",
                       (unsigned)dataDownStreak);
@@ -341,32 +376,13 @@ void taskLTEStatusMonitor(void *)
         continue;
       }
 
-      // Soft-recover via PDP context bounce on the first failures.
-      // softResetDataConnection() can block for many seconds — release the
-      // modem mutex first so publish / WS paths are not starved.
+      // Keep recovery under the mutex so shutdown waits for active I/O.
       const bool doSoftReset = (dataDownStreak == 1 || dataDownStreak == 5 || dataDownStreak == 10);
-      if (doSoftReset)
+      if (doSoftReset && !modemIsSleeping())
       {
-        giveModem();
-        bool ok = false;
-        if (takeModem(15000))
-        {
-          ok = lteGprsConnected;  // value we just read is still authoritative
-          // Note: we re-read after a fresh gprsConnect() inside the helper.
-          giveModem();
-        }
-        // Run the long operation without holding the mutex
         softResetDataConnection();
-        // Re-acquire briefly to refresh lteGprsConnected under protection
-        if (takeModem(1000))
-        {
-          // softResetDataConnection already updated lteGprsConnected
-          if (lteGprsConnected)
-            dataDownStreak = 0;
-          giveModem();
-        }
-        (void)ok;
-        continue;
+        if (lteGprsConnected)
+          dataDownStreak = 0;
       }
     }
     else
@@ -384,6 +400,7 @@ void taskLTECommandConsole(void *)
 {
   while (true)
   {
+    waitWhileModemSleeping();
     if (!Serial.available())
     {
       vTaskDelay(pdMS_TO_TICKS(20));
@@ -573,6 +590,7 @@ void taskGnssIdleWatcher(void *)
   for (;;)
   {
     vTaskDelay(pdMS_TO_TICKS(5000));
+    waitWhileModemSleeping();
     if (otaIsModemExclusive()) continue; // don't race OTA's modem use
     if (s_gnssState == GnssState::OFF) continue;
     if (s_gnssLastReqMs == 0)        continue;

@@ -2,6 +2,7 @@
 // WsUtils.cpp  —  WebSocket utilities, speed pair config helpers
 // ============================================================
 #include "WsUtils.h"
+#include "Tasks.h"
 #include <stdarg.h>
 
 // ============================================================
@@ -9,7 +10,7 @@
 // ============================================================
 void wsSend(const char *msg)
 {
-  if (!msg || !wsTxQueue || !freeWsMsgQueue)
+  if (!msg || !wifiApHasClients() || !wsTxQueue || !freeWsMsgQueue)
     return;
 
   WsTxMessage *slot = nullptr;

@@ -57,9 +57,12 @@ char  lte_apn[32] = "shatelmobile";
 bool  lteInitialized = false;
 bool  lteGprsConnected = false;
 bool  takeModem(uint32_t)         { return true; }
+bool  modemIsSleeping()           { return false; }
+void  waitWhileModemSleeping()    {}
 void  giveModem()                  {}
 bool  modemMutexReady()            { return true; }
 void  modemMutexInit()             {}
+void  hardwareSleepModem()         {}
 void  taskLTEInit(void *)          {}
 void  taskLTEStatusMonitor(void *){}
 void  taskLTECommandConsole(void *){}

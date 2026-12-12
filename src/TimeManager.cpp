@@ -212,6 +212,7 @@ void taskTimeSync(void *)
   TickType_t wake = xTaskGetTickCount();
   for (;;)
   {
+    waitWhileModemSleeping();
     // While OTA holds the modem exclusively, sleep instead of trying takeModem().
     if (otaIsModemExclusive())
     {

@@ -16,6 +16,7 @@
 #include "DetectionControl.h"
 #include "SmsManager.h"
 #include "OtaUpdater.h"
+#include "Tasks.h"
 #include "cstring"
 
 namespace
@@ -60,9 +61,53 @@ static int parsePipeFloats(const String &s, float *out, int max)
   return cnt;
 }
 
+bool processWifiApCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
+{
+  constexpr char prefix[] = "SET_WIFI_AP_TIMEOUT|";
+  if (cmd == "WIFI_AP_ON")
+  {
+    wifiApRequestOn();
+    reply.send(num, "WIFI_AP|on_requested");
+  }
+  else if (cmd == "GET_WIFI_AP")
+  {
+    char msg[72];
+    snprintf(msg, sizeof(msg), "WIFI_AP|state:%s|idle_minutes:%lu",
+             wifiApIsOn() ? "on" : "off", (unsigned long)wifiApIdleMinutes());
+    reply.send(num, msg);
+  }
+  else if (cmd.startsWith(prefix))
+  {
+    const char *value = cmd.c_str() + sizeof(prefix) - 1;
+    uint32_t minutes = 0;
+    bool valid = *value != '\0';
+    for (; valid && *value; ++value)
+    {
+      if (*value < '0' || *value > '9') valid = false;
+      else
+      {
+        minutes = minutes * 10 + (*value - '0');
+        valid = minutes <= WIFI_AP_MAX_IDLE_MINUTES;
+      }
+    }
+
+    if (!valid) reply.send(num, "WIFI_AP_ERROR|idle_minutes_out_of_range");
+    else if (!wifiApSetIdleMinutes(minutes)) reply.send(num, "WIFI_AP_ERROR|save_failed");
+    else
+    {
+      char msg[48];
+      snprintf(msg, sizeof(msg), "WIFI_AP|idle_minutes:%lu", (unsigned long)minutes);
+      reply.send(num, msg);
+    }
+  }
+  else return false;
+  return true;
+}
+
 /** @brief Implements the process system command operation. */
 void processSystemCommand(const String &cmd, IReplyChannel &reply, uint8_t num)
 {
+  if (processWifiApCommand(cmd, reply, num)) return;
   if (cmd.startsWith("OTA_UPDATE|"))
   {
     if (otaIsRunning())

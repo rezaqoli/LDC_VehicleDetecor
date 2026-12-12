@@ -10,7 +10,9 @@
 #include "TrafficMonitor.h"
 #include "MqttHandler.h"
 #include "OtaUpdater.h"
-#include <ESPmDNS.h>
+#include "PersistentConfig.h"
+#include "freertos/event_groups.h"
+#include <atomic>
 
 const u8_t LedSensors[8] = {LEDs1, LEDs2, LEDs3, LEDs4, LEDs5, LEDs6, LEDs7, LEDs8 };
 // ============================================================
@@ -406,31 +408,124 @@ void taskSpeedMatch(void *)
 // ============================================================
 // Task: WebServer (core 1, 8192 stack)
 // ============================================================
+namespace
+{
+constexpr EventBits_t AP_ON = BIT0;
+constexpr EventBits_t AP_CLIENTS = BIT1;
+constexpr EventBits_t AP_REQUEST_ON = BIT2;
+constexpr EventBits_t AP_STATIONS_CHANGED = BIT3;
+constexpr EventBits_t AP_TIMEOUT_CHANGED = BIT4;
+constexpr EventBits_t AP_WAKE_EVENTS = AP_REQUEST_ON | AP_STATIONS_CHANGED | AP_TIMEOUT_CHANGED;
+constexpr uint32_t DEFAULT_AP_IDLE_MINUTES = 20;
+constexpr char AP_TIMEOUT_KEY[] = "wifi_ap_idle";
+
+EventGroupHandle_t apEvents = nullptr;
+SemaphoreHandle_t apSettingsMutex = nullptr;
+std::atomic<uint32_t> apIdleMinutes{DEFAULT_AP_IDLE_MINUTES};
+std::atomic<bool> apLowBattery{false};
+}
+
+bool wifiApInit()
+{
+  apEvents = xEventGroupCreate();
+  apSettingsMutex = xSemaphoreCreateMutex();
+  if (!apEvents || !apSettingsMutex) return false;
+
+  uint32_t minutes;
+  PersistentConfig::getUint(AP_TIMEOUT_KEY, &minutes, DEFAULT_AP_IDLE_MINUTES);
+  if (minutes <= WIFI_AP_MAX_IDLE_MINUTES) apIdleMinutes.store(minutes);
+
+  WiFi.setHostname(DEVICE_HOSTNAME);
+  WiFi.onEvent([](WiFiEvent_t event) {
+    if (event == ARDUINO_EVENT_WIFI_AP_STACONNECTED || event == ARDUINO_EVENT_WIFI_AP_STADISCONNECTED)
+      xEventGroupSetBits(apEvents, AP_STATIONS_CHANGED);
+  });
+  wifiApRequestOn();
+  return true;
+}
+
+void wifiApRequestOn() { xEventGroupSetBits(apEvents, AP_REQUEST_ON); }
+bool wifiApIsOn() { return apEvents && (xEventGroupGetBits(apEvents) & AP_ON); }
+bool wifiApHasClients() { return apEvents && (xEventGroupGetBits(apEvents) & AP_CLIENTS); }
+uint32_t wifiApIdleMinutes() { return apIdleMinutes.load(); }
+void wifiApSetLowBattery(bool low) { apLowBattery.store(low); }
+
+bool wifiApSetIdleMinutes(uint32_t minutes)
+{
+  if (minutes > WIFI_AP_MAX_IDLE_MINUTES) return false;
+  xSemaphoreTake(apSettingsMutex, portMAX_DELAY);
+  const bool saved = minutes == wifiApIdleMinutes() || PersistentConfig::setUint(AP_TIMEOUT_KEY, minutes);
+  if (saved) apIdleMinutes.store(minutes);
+  xSemaphoreGive(apSettingsMutex);
+  if (saved) xEventGroupSetBits(apEvents, AP_TIMEOUT_CHANGED);
+  return saved;
+}
+
 void taskWebServer(void *)
 {
-  bool mdnsStarted = false;
-  while (true)
+  for (;;)
   {
-    if (!mdnsStarted && WiFi.status() == WL_CONNECTED)
+    xEventGroupWaitBits(apEvents, AP_REQUEST_ON, pdTRUE, pdTRUE, portMAX_DELAY);
+    if (!WiFi.mode(WIFI_AP) || !WiFi.softAP("ESP-AP"))
     {
-      if (MDNS.begin(DEVICE_HOSTNAME))
+      WiFi.mode(WIFI_OFF);
+      Serial.println("[WiFi] Could not start ESP-AP");
+      continue;
+    }
+
+    httpServer.begin();
+    xEventGroupSetBits(apEvents, AP_ON);
+    Serial.printf("[WiFi] ESP-AP at http://%s\n", WiFi.softAPIP().toString().c_str());
+
+    int64_t idleSinceMs = esp_timer_get_time() / 1000;
+    bool hadClients = false;
+    EventBits_t events = 0;
+    for (;;)
+    {
+      const int64_t nowMs = esp_timer_get_time() / 1000;
+      const bool hasClients = WiFi.softAPgetStationNum() != 0;
+      if (hasClients || hadClients || (events & (AP_REQUEST_ON | AP_STATIONS_CHANGED)))
+        idleSinceMs = nowMs;
+      hadClients = hasClients;
+
+      TickType_t waitTicks;
+      if (hasClients)
       {
-        MDNS.addService("http", "tcp", 80);
-        MDNS.addService("ws", "tcp", 81);
-        mdnsStarted = true;
-        Serial.printf("[WiFi] mDNS active: http://%s.local/\n", DEVICE_HOSTNAME);
+        xEventGroupSetBits(apEvents, AP_CLIENTS);
+        // Both OTA paths share Arduino Update's writer.
+        if (!otaIsRunning()) httpServer.handleClient();
+        waitTicks = pdMS_TO_TICKS(apLowBattery.load() ? 50 : 10);
       }
       else
       {
-        Serial.printf("[WiFi] mDNS start failed for %s.local\n", DEVICE_HOSTNAME);
+        xEventGroupClearBits(apEvents, AP_CLIENTS);
+        const uint32_t minutes = wifiApIdleMinutes();
+        const int64_t remainingMs = minutes * 60000LL - (nowMs - idleSinceMs);
+        if (minutes == 0)
+        {
+          waitTicks = portMAX_DELAY;
+        }
+        else if (remainingMs <= 0)
+        {
+          // Recheck before disabling the radio in case a station just joined.
+          if (WiFi.softAPgetStationNum() != 0) continue;
+          if (WiFi.mode(WIFI_OFF)) break;
+          Serial.println("[WiFi] Could not turn off ESP-AP");
+          waitTicks = pdMS_TO_TICKS(1000);
+        }
+        else
+        {
+          // Bound the conversion for long timeouts and occasionally recheck the station count.
+          waitTicks = pdMS_TO_TICKS(remainingMs > 60000 ? 60000 : remainingMs);
+          if (waitTicks == 0) waitTicks = 1;
+        }
       }
+      events = xEventGroupWaitBits(apEvents, AP_WAKE_EVENTS, pdTRUE, pdFALSE, waitTicks);
     }
-    // ESP2SOTA and modem OTA both use Arduino Update's single global writer.
-    // Do not allow a Wi-Fi /update request to call Update.begin/write/end while
-    // the modem OTA task is flashing the application partition.
-    if (!otaIsRunning())
-      httpServer.handleClient();
-    vTaskDelay(pdMS_TO_TICKS(10));
+
+    xEventGroupClearBits(apEvents, AP_ON);
+    httpServer.stop();
+    Serial.println("[WiFi] ESP-AP off after idle timeout. Send WIFI_AP_ON over Serial to reopen it.");
   }
 }
 
@@ -444,38 +539,40 @@ void taskWsLoop(void *)
 
   while (true)
   {
-    wsLoop();
-
-    WsTxMessage *msg = nullptr;
-    for (uint8_t i = 0; i < 4 && xQueueReceive(wsTxQueue, &msg, 0) == pdTRUE; i++)
+    xEventGroupWaitBits(apEvents, AP_CLIENTS, pdFALSE, pdTRUE, portMAX_DELAY);
+    wsStart();
+    while (wifiApHasClients())
     {
-      if (msg)
-      {
-        wsBroadcast(msg->text);
-        xQueueSend(freeWsMsgQueue, &msg, 0);
-      }
-    }
+      wsLoop();
 
-    TickType_t now = xTaskGetTickCount();
-    if (dataStreamOnWs && (now - lastSensorSend) >= sensorPeriod)
-    {
-      lastSensorSend = now;
-      if (xSemaphoreTake(dataMutex, pdMS_TO_TICKS(2)) == pdTRUE)
+      WsTxMessage *msg = nullptr;
+      for (uint8_t i = 0; i < 4 && xQueueReceive(wsTxQueue, &msg, 0) == pdTRUE; i++)
       {
-        if (latestData.valid)
+        if (msg)
         {
-          SensorDataSnapshot snapshot = latestData;
-          xSemaphoreGive(dataMutex);
-          sendCombinedWebSocketData(snapshot);
-        }
-        else
-        {
-          xSemaphoreGive(dataMutex);
+          wsBroadcast(msg->text);
+          xQueueSend(freeWsMsgQueue, &msg, 0);
         }
       }
-    }
 
-    vTaskDelay(pdMS_TO_TICKS(5));
+      TickType_t now = xTaskGetTickCount();
+      if (dataStreamOnWs && (now - lastSensorSend) >= sensorPeriod)
+      {
+        lastSensorSend = now;
+        if (xSemaphoreTake(dataMutex, pdMS_TO_TICKS(2)) == pdTRUE)
+        {
+          const SensorDataSnapshot snapshot = latestData;
+          xSemaphoreGive(dataMutex);
+          if (snapshot.valid) sendCombinedWebSocketData(snapshot);
+        }
+      }
+
+      vTaskDelay(pdMS_TO_TICKS(apLowBattery.load() ? 50 : 5));
+    }
+    wsStop();
+    WsTxMessage *pending = nullptr;
+    while (!wifiApHasClients() && xQueueReceive(wsTxQueue, &pending, 0) == pdTRUE)
+      xQueueSend(freeWsMsgQueue, &pending, 0);
   }
 }
 

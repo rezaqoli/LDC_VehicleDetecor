@@ -433,6 +433,7 @@ void taskSmsService(void *)
   for (;;)
   {
     vTaskDelay(pdMS_TO_TICKS(SMS_POLL_INTERVAL));
+    waitWhileModemSleeping();
     if (otaIsModemExclusive()) continue; // OTA owns the modem — sleep without touching it
     if (!lteInitialized || !lteGprsConnected) continue;
 

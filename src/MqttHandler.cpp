@@ -75,6 +75,11 @@ static void mqttPublishResponseToInternal(const char *topic, const char *payload
 // ============================================================
 static bool enqueuePublish(mqtt_pub_kind_t kind, const char *payload)
 {
+  if (modemIsSleeping())
+  {
+    mqttPubDropped++;
+    return false;
+  }
   if (!payload || !*payload) return false;
   if (!s_pubQueue)
   {
@@ -432,6 +437,7 @@ void taskMqttPublisher(void *)
 
   for (;;)
   {
+    waitWhileModemSleeping();
     // While OTA holds the modem exclusively, sleep instead of hammering takeModem().
     if (otaIsModemExclusive())
     {

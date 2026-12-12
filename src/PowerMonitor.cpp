@@ -5,6 +5,8 @@
 //   - Emits BATTERY_LOW / BATTERY_OK transition events + WS broadcast.
 // ============================================================
 #include "PowerMonitor.h"
+#include "LteModem.h"
+#include "Tasks.h"
 #include "Config.h"
 #include "MqttHandler.h"
 #include "WsUtils.h"
@@ -38,8 +40,7 @@ static float readVoltage(int pin, float r1, float r2)
     sum += hal::adcReadMilliVolts(pin);
     hal::sleep_ms(0);
   }
-  float v_adc  = (sum / (float)POWER_SAMPLE_AVG) / 1000.0f;
-  float v_real = v_adc * ((r1 + r2) / r2);
+  float v_real  = (sum / (float)POWER_SAMPLE_AVG) * (r1 + r2) / r2 / 1000.0f;
   return v_real;
 }
 
@@ -91,6 +92,12 @@ void taskPowerMonitor(void *)
     s_power.battery_low   = (battery < BATTERY_LOW_V);
     s_power.sampled_at_ms = millis();
     s_power.valid         = true;
+    wifiApSetLowBattery(s_power.battery_low);
+
+    if (s_power.battery_low)
+    {
+      hardwareSleepModem();
+    }
 
     Serial.printf("[POWER] Battery: %.2f V   Solar: %.2f V   %s\n",
                   battery, solar, s_power.battery_low ? "LOW!" : "ok");

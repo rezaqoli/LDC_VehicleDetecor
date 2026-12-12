@@ -4,7 +4,6 @@
 #include <Arduino.h>
 #include "PersistentConfig.h"
 #include <WiFi.h>
-#include <ESPmDNS.h>
 #include <WebServer.h>
 #include <WebSocketsServer_Generic.h>
 #include <SoftWire.h>
@@ -93,6 +92,7 @@ WsTxMessage wsTxPool[WS_TX_POOL_SIZE];
 // ============================================================
 WebServer httpServer(80);
 WebSocketsServer webSocket(81);
+static bool wsListening = false;  // Protected by wsMutex.
 
 const char* WIFI_SSID = "Akhtarniroo";
 const char* WIFI_PASSWORD = "@esp8266!";
@@ -107,12 +107,12 @@ void wsSendToClient(uint8_t num, const char *msg)
 /** @brief Implements the ws broadcast operation. */
 void wsBroadcast(const char *msg)
 {
-  if (!msg)
+  if (!msg || !wifiApHasClients())
     return;
 
   if (wsMutex && xSemaphoreTake(wsMutex, pdMS_TO_TICKS(100)) == pdTRUE)
   {
-    webSocket.broadcastTXT(msg);
+    if (wsListening && wifiApHasClients()) webSocket.broadcastTXT(msg);
     xSemaphoreGive(wsMutex);
   }
 }
@@ -133,6 +133,22 @@ void sendTrafficReport(const char *msg)
 void wsLoop()
 {
   webSocket.loop();
+}
+
+void wsStart()
+{
+  xSemaphoreTake(wsMutex, portMAX_DELAY);
+  webSocket.begin();
+  wsListening = true;
+  xSemaphoreGive(wsMutex);
+}
+
+void wsStop()
+{
+  xSemaphoreTake(wsMutex, portMAX_DELAY);
+  wsListening = false;
+  webSocket.close();
+  xSemaphoreGive(wsMutex);
 }
 
 /** @brief Implements the require dashboard authentication operation. */
@@ -218,19 +234,6 @@ void setup()
     speedState[i].last_type[sizeof(speedState[i].last_type) - 1] = '\0';
   }
 
-  WiFi.setHostname(DEVICE_HOSTNAME);
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP("ESP-AP", NULL);
-  IPAddress ip(192, 168, 100, 232);
-  IPAddress gateway(192, 168, 100, 1);
-  IPAddress subnet(255, 255, 255, 0);
-  //WiFi.config(ip, gateway, subnet);
-  
-  //WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.printf("[WiFi] Connecting to %s ...\n", WIFI_SSID);
-  Serial.printf("[WiFi] http://%s\n", WiFi.localIP().toString().c_str());
-  Serial.printf("[WiFi] mDNS hostname: %s.local\n", DEVICE_HOSTNAME);
-
   httpServer.on("/dev", []
                 { if (requireDashboardAuthentication()) httpServer.send_P(200, "text/html; charset=utf-8", DASHBOARD_HTML); });
   httpServer.on("/tech", []
@@ -253,9 +256,7 @@ void setup()
                     "</body></html>";
                   httpServer.send(200, "text/html; charset=utf-8", idx);
                 });
-  httpServer.begin();
   ESP2SOTA.begin(&httpServer);
-  webSocket.begin();
   webSocket.onEvent(webSocketEvent);
 
   mqttInit();
@@ -281,7 +282,7 @@ void setup()
   gnssInit();
   smsInit();
 
-  if (!rawQueue || !eventQueue || !freeEventQueue || !wsTxQueue || !freeWsMsgQueue || !i2c0Mutex || !i2c1Mutex || !wsMutex || !dataMutex)
+  if (!rawQueue || !eventQueue || !freeEventQueue || !wsTxQueue || !freeWsMsgQueue || !i2c0Mutex || !i2c1Mutex || !wsMutex || !dataMutex || !wifiApInit())
   {
     Serial.println("[ERR] Failed to create queue/semaphore");
     while (1)
@@ -339,10 +340,41 @@ void setup()
 
   Serial.println("[OK] Ready — ESP-AP");
   Serial.println("Commands: CALIBRATE, GET_CONFIG, GET_CPU, GET_NOISE, SET_THRESHOLD|enter|value, ...");
+  Serial.println("Serial Wi-Fi commands: WIFI_AP_ON, GET_WIFI_AP, SET_WIFI_AP_TIMEOUT|20");
 }
 
 /** @brief Implements the loop operation. */
 void loop()
 {
-  vTaskDelay(portMAX_DELAY);
+  static char line[64];
+  static size_t length = 0;
+  static bool overflow = false;
+  for (size_t i = 0; i < sizeof(line) && Serial.available(); ++i)
+  {
+    const int ch = Serial.read();
+    if (ch < 0) break;
+    if (ch == '\r' || ch == '\n')
+    {
+      if (overflow) Serial.println("WIFI_AP_ERROR|command_too_long");
+      else if (length != 0)
+      {
+        line[length] = '\0';
+        String cmd(line);
+        cmd.trim();
+        if (cmd.length() && !processWifiApCommand(cmd, serialReplyChannel(), 0))
+          Serial.println("WIFI_AP_ERROR|unknown_command");
+      }
+      length = 0;
+      overflow = false;
+    }
+    else if (length < sizeof(line) - 1)
+    {
+      line[length++] = static_cast<char>(ch);
+    }
+    else
+    {
+      overflow = true;
+    }
+  }
+  vTaskDelay(pdMS_TO_TICKS(100));
 }
