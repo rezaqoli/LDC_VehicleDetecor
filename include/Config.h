@@ -107,6 +107,13 @@ extern char mqttTopicCommandResponses[64];  // Topic for command responses
 #define POWER_SAMPLE_AVG   5
 #define POWER_PERIOD_MS    5*60000UL
 
+// CPU clock control uses separate thresholds from LTE and Wi-Fi.
+constexpr float CPU_LOW_BATTERY_V = 11.0f;
+constexpr float CPU_RESTORE_BATTERY_V = 11.5f;
+constexpr uint32_t CPU_LOW_FREQUENCY_MHZ = 160;
+constexpr uint32_t CPU_BATTERY_SAMPLE_MS = 15000;
+constexpr uint8_t CPU_RECOVERY_SAMPLES = 2;
+
 // ============================================================
 // Time sync
 // ============================================================
