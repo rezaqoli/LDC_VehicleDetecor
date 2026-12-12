@@ -63,7 +63,7 @@ void  giveModem()                  {}
 bool  modemMutexReady()            { return true; }
 void  modemMutexInit()             {}
 void  hardwareSleepModem()         {}
-void  taskLTEInit(void *)          {}
+void  hardwareWakeModem()          {}
 void  taskLTEStatusMonitor(void *){}
 void  taskLTECommandConsole(void *){}
 

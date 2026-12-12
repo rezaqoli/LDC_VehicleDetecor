@@ -15,8 +15,9 @@ extern bool lteGprsConnected;
 
 bool takeModem(uint32_t timeoutMs);
 bool modemIsSleeping();
-// Self-suspends while sleep is latched. Call without holding modemMutex.
+// Blocks until the modem wakes. Call without holding modemMutex.
 void waitWhileModemSleeping();
+uint32_t modemTransportGeneration();  // Caller must hold modemMutex.
 void giveModem();
 bool modemMutexReady();
 void modemMutexInit();
@@ -55,8 +56,9 @@ enum class GnssState : uint8_t
   RUNNING  = 2,
 };
 
-// Hold the modem reset pin LOW and deny modem access until reboot.
+// Called only by the power monitor, without holding modemMutex.
 void hardwareSleepModem();
+void hardwareWakeModem();
 void          gnssInit();
 const GnssFix &gnssGetLastFix();
 GnssState      gnssGetState();
@@ -64,7 +66,6 @@ uint32_t       gnssGetLastRequestMs();
 bool           gnssGetFix(GnssFix &out);
 void           gnssShutdown();
 
-void taskLTEInit(void *);
 void taskLTEStatusMonitor(void *);
 void taskLTECommandConsole(void *);
 void taskGnssIdleWatcher(void *);

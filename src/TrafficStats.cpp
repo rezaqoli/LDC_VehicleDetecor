@@ -8,7 +8,8 @@ TrafficStatistics g_traffic_stats;
 ReportConfig g_report_cfg;
 TrafficRulesConfig g_traffic_rules;
 
-static void (*reportSender)(const char *) = nullptr;
+static bool (*reportSender)(const char *) = nullptr;
+static uint32_t statsGeneration = 0;  // Protected by statsMutex.
 
 static const char *classNames[VCLASS_COUNT] =
 {
@@ -29,6 +30,7 @@ static const char *classNames[VCLASS_COUNT] =
 // ============================================================
 static void trafficStatsResetUnlocked()
 {
+    ++statsGeneration;
     memset(&g_traffic_stats, 0, sizeof(g_traffic_stats));
     g_traffic_stats.window_start_us = esp_timer_get_time();
 }
@@ -167,7 +169,7 @@ void trafficStatsRecordLaneViolation(int cls)
 // ============================================================
 // Report sender
 // ============================================================
-void trafficStatsSetReportSender(void (*fn)(const char *))
+void trafficStatsSetReportSender(bool (*fn)(const char *))
 {
     reportSender = fn;
 }
@@ -175,24 +177,8 @@ void trafficStatsSetReportSender(void (*fn)(const char *))
 // ============================================================
 // Build report
 // ============================================================
-String trafficStatsBuildReport(bool clear_after)
+static String formatTrafficReport(const TrafficStatistics &snapshot, uint64_t now_us)
 {
-    if (!statsMutex)
-        return String("ERROR|STATS_NOT_READY");
-
-    TrafficStatistics snapshot;
-    uint64_t now_us = esp_timer_get_time();
-
-    if (xSemaphoreTake(statsMutex, pdMS_TO_TICKS(100)) != pdTRUE)
-        return String("ERROR|STATS_BUSY");
-
-    snapshot = g_traffic_stats;
-
-    if (clear_after)
-        trafficStatsResetUnlocked();
-
-    xSemaphoreGive(statsMutex);
-
     uint32_t dur_s = 0;
     if (now_us > snapshot.window_start_us)
         dur_s = (uint32_t)((now_us - snapshot.window_start_us) / 1000000ULL);
@@ -202,7 +188,7 @@ String trafficStatsBuildReport(bool clear_after)
         avg_all = (float)(snapshot.speed_sum / snapshot.speed_samples);
 
     String out;
-    out.reserve(1800);
+    if (!out.reserve(1800)) return out;
 
     out += "TRAFFIC_REPORT";
 
@@ -260,27 +246,69 @@ String trafficStatsBuildReport(bool clear_after)
 // ============================================================
 // Periodic report
 // ============================================================
+String trafficStatsBuildReport(bool clear_after)
+{
+    if (!statsMutex) return String("ERROR|STATS_NOT_READY");
+    if (xSemaphoreTake(statsMutex, pdMS_TO_TICKS(100)) != pdTRUE)
+        return String("ERROR|STATS_BUSY");
+    const TrafficStatistics snapshot = g_traffic_stats;
+    const uint64_t now_us = esp_timer_get_time();
+    if (clear_after) trafficStatsResetUnlocked();
+    xSemaphoreGive(statsMutex);
+    return formatTrafficReport(snapshot, now_us);
+}
+
+template <typename Stats>
+static void subtractReportCounters(Stats &live, const Stats &reported)
+{
+    live.speed_samples -= reported.speed_samples;
+    live.speed_sum = live.speed_samples ? live.speed_sum - reported.speed_sum : 0.0;
+    live.speed_violations -= reported.speed_violations;
+    live.distance_violations -= reported.distance_violations;
+    live.lane_violations -= reported.lane_violations;
+}
+
 void trafficStatsPeriodic()
 {
     static uint64_t last_report_us = 0;
 
-    if (!g_report_cfg.enabled || g_report_cfg.interval_ms == 0)
+    if (!g_report_cfg.enabled || g_report_cfg.interval_ms == 0 || !statsMutex || !reportSender)
         return;
 
-    uint64_t now_us = esp_timer_get_time();
-
+    const uint64_t now_us = esp_timer_get_time();
     if (last_report_us == 0)
         last_report_us = now_us;
+    const uint64_t interval_us = (uint64_t)g_report_cfg.interval_ms * 1000ULL;
+    if (now_us - last_report_us < interval_us) return;
 
-    uint64_t interval_us = (uint64_t)g_report_cfg.interval_ms * 1000ULL;
+    if (xSemaphoreTake(statsMutex, pdMS_TO_TICKS(100)) != pdTRUE) return;
+    const TrafficStatistics snapshot = g_traffic_stats;
+    const uint32_t generation = statsGeneration;
+    const bool clear = g_report_cfg.periodic_clear;
+    const uint64_t windowEnd = esp_timer_get_time();
+    xSemaphoreGive(statsMutex);
 
-    if ((now_us - last_report_us) >= interval_us)
+    last_report_us = now_us;
+    const String report = formatTrafficReport(snapshot, windowEnd);
+    if (report.length() == 0 || !reportSender(report.c_str()))
     {
-        last_report_us = now_us;
-
-        String report = trafficStatsBuildReport(g_report_cfg.periodic_clear);
-
-        if (reportSender)
-            reportSender(report.c_str());
+        Serial.println("[REPORT] Could not store report; counters retained for the next window");
+        return;
     }
+
+    if (!clear) return;
+    xSemaphoreTake(statsMutex, portMAX_DELAY);
+    if (statsGeneration == generation)
+    {
+        // Keep vehicles recorded while formatting and writing the previous window.
+        g_traffic_stats.total_vehicles -= snapshot.total_vehicles;
+        subtractReportCounters(g_traffic_stats, snapshot);
+        for (int i = 0; i < VCLASS_COUNT; ++i)
+        {
+            g_traffic_stats.cls[i].count -= snapshot.cls[i].count;
+            subtractReportCounters(g_traffic_stats.cls[i], snapshot.cls[i]);
+        }
+        g_traffic_stats.window_start_us = windowEnd;
+    }
+    xSemaphoreGive(statsMutex);
 }

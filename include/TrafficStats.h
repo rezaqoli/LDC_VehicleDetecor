@@ -104,7 +104,8 @@ void trafficStatsRecordSpeedViolation(int cls, float speed_kmh);
 void trafficStatsRecordDistanceViolation(int cls);
 void trafficStatsRecordLaneViolation(int cls);
 
-void trafficStatsSetReportSender(void (*fn)(const char *));
+// Returns true when the report has been accepted for delivery.
+void trafficStatsSetReportSender(bool (*fn)(const char *));
 void trafficStatsPeriodic();
 
 String trafficStatsBuildReport(bool clear_after);

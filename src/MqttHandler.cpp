@@ -2,6 +2,7 @@
 #include "WsCommandHandler.h" // To reuse command parsing logic if desired
 #include "ReplyChannel.h"
 #include "LteModem.h"
+#include "TrafficReportSpool.h"
 #include <cstring>
 
 
@@ -224,6 +225,52 @@ static bool mqttPublishLocked(const char *topic, const char *payload)
     setLastErr("publish_returned_false");
   }
   return ok;
+}
+
+// Reconnect a TCP session invalidated by a modem reset or PDP reconnect.
+static void refreshMqttTransportLocked()
+{
+  static uint32_t previousGeneration = 0;
+  if (!lteInitialized || !lteGprsConnected) return;
+  const uint32_t generation = modemTransportGeneration();
+  if (generation == previousGeneration) return;
+  previousGeneration = generation;
+  if (mqttClient.state() == MQTT_CONNECTED) mqttClient.disconnect();
+}
+
+static void publishOldestTrafficReportLocked()
+{
+  static TickType_t lastFailure = 0;
+  static bool retryPending = false;
+  static bool awaitingRemoval = false;
+  static uint32_t sentId = 0;
+  const TickType_t now = xTaskGetTickCount();
+  if (retryPending && now - lastFailure < pdMS_TO_TICKS(5000)) return;
+
+  if (!awaitingRemoval)
+  {
+    String report;
+    if (!trafficReportSpoolPeek(report, sentId)) return;
+
+    const bool sameTopic = strcmp(s_topicEventsBoard, mqttTopicEvents) == 0;
+    awaitingRemoval = mqttPublishLocked(s_topicEventsBoard, report.c_str()) &&
+                      (sameTopic || mqttPublishLocked(mqttTopicEvents, report.c_str()));
+    if (awaitingRemoval)
+    {
+      ++mqttPubPublishedEvt;
+      ++mqttPubPublished;
+      setLastErr("ok");
+    }
+  }
+
+  if (awaitingRemoval && trafficReportSpoolRemove(sentId))
+  {
+    awaitingRemoval = false;
+    retryPending = false;
+    return;
+  }
+  retryPending = true;
+  lastFailure = xTaskGetTickCount();
 }
 
 /** @brief Implements the mqtt connect operation. */
@@ -449,6 +496,7 @@ void taskMqttPublisher(void *)
     {
       if (takeModem(2000))
       {
+        refreshMqttTransportLocked();
         if (item.kind == MQTT_PUB_KIND_EVENT)
           mqttPublishEventInternal(item.payload);
 /** @brief Implements the if operation. */
@@ -472,6 +520,7 @@ void taskMqttPublisher(void *)
     {
       if (lteInitialized && lteGprsConnected)
       {
+        refreshMqttTransportLocked();
         if (!mqttClient.connected())
         {
           TickType_t now = xTaskGetTickCount();
@@ -483,7 +532,7 @@ void taskMqttPublisher(void *)
         }
         else
         {
-          mqttClient.loop();
+          if (mqttClient.loop()) publishOldestTrafficReportLocked();
         }
       }
       giveModem();

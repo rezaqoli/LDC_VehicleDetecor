@@ -26,6 +26,7 @@
 #include "LteModem.h"
 #include "MqttHandler.h"
 #include "TrafficStats.h"
+#include "TrafficReportSpool.h"
 #include "TrafficMonitor.h"
 #include "LoopGeometry.h"
 #include "PowerMonitor.h"
@@ -117,16 +118,11 @@ void wsBroadcast(const char *msg)
   }
 }
 
-/** @brief Implements the send traffic report operation. */
-void sendTrafficReport(const char *msg)
+static bool sendTrafficReport(const char *msg)
 {
-  if (!msg)
-    return;
-
+  const bool saved = trafficReportSpoolAppend(msg);
   wsBroadcast(msg);
-  #ifdef ENABLE_MQTT
-    mqttPublishEvent(msg);
-  #endif
+  return saved;
 }
 
 /** @brief Implements the ws loop operation. */
@@ -185,7 +181,7 @@ void setup()
   Serial.printf("[CFG] MQTT Client ID: %s\n", mqttClientId);
 
   // Pre-create the modem mutex so other tasks can takeModem() safely
-  // before taskLTEInit() runs.
+  // before the LTE monitor runs.
   modemMutexInit();
 
   PersistentConfig::loadAllConfigs();
@@ -272,6 +268,7 @@ void setup()
   dataMutex      = xSemaphoreCreateMutex();
 
   trafficStatsInit();
+  trafficReportSpoolInit();
   trafficStatsSetReportSender(sendTrafficReport);
   // loadAllConfigs() has already restored geometry and speed-pair settings.
   // Do not overwrite those persisted values with defaults at boot.
@@ -328,8 +325,7 @@ void setup()
       xTaskCreatePinnedToCore(taskStatsReporter,        "Stats", 4096, NULL, 2, NULL, 0) != pdPASS ||
       xTaskCreatePinnedToCore(taskPowerMonitor,      "Power",   4096, NULL, 5, NULL, 0) != pdPASS ||
       xTaskCreatePinnedToCore(taskTimeSync,          "Time",    4096, NULL, 4, NULL, 0) != pdPASS ||     
-      xTaskCreatePinnedToCore(taskLTEInit,            "LTE-Init", 8192, NULL, 3, NULL, 1) != pdPASS ||
-      xTaskCreatePinnedToCore(taskLTEStatusMonitor, "LTE-Monitor", 4096, NULL, 6, NULL, 1) != pdPASS ||
+      xTaskCreatePinnedToCore(taskLTEStatusMonitor, "LTE-Monitor", 8192, NULL, 6, NULL, 1) != pdPASS ||
       xTaskCreatePinnedToCore(taskWebServer,                "HTTP", 8192, NULL, 4, NULL, 1) != pdPASS
       )
   {

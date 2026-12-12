@@ -3,6 +3,7 @@
 #include <cstring>
 #include <ctime>
 #include <atomic>
+#include <freertos/event_groups.h>
 
 char lte_apn[32] = "shatelmobile";
 
@@ -17,15 +18,20 @@ SemaphoreHandle_t modemMutex = nullptr;
 bool lteInitialized = false;
 bool lteGprsConnected = false;
 
-// Sleep remains latched until reboot.
+constexpr EventBits_t MODEM_AWAKE = BIT0;
+constexpr EventBits_t MODEM_RECHECK = BIT1;
+static EventGroupHandle_t s_modemEvents = nullptr;
 static std::atomic<bool> s_modemSleeping{false};
+static uint32_t s_transportGeneration = 0;  // Protected by modemMutex.
 
 bool modemIsSleeping() { return s_modemSleeping.load(); }
+uint32_t modemTransportGeneration() { return s_transportGeneration; }
 
 void waitWhileModemSleeping()
 {
   // Only call at task boundaries, without holding modemMutex.
-  while (modemIsSleeping()) vTaskSuspend(nullptr);
+  while (modemIsSleeping())
+    xEventGroupWaitBits(s_modemEvents, MODEM_AWAKE, pdFALSE, pdTRUE, portMAX_DELAY);
 }
 
 // When true the OTA task owns the modem exclusively.  Every other
@@ -51,7 +57,7 @@ bool otaIsModemExclusive()
 /** @brief Implements the modem mutex ready operation. */
 bool modemMutexReady()
 {
-  return modemMutex != nullptr;
+  return modemMutex && s_modemEvents;
 }
 
 /** @brief Implements the take modem operation. */
@@ -97,12 +103,14 @@ void modemMutexInit()
   if (modemMutex != nullptr)
     return;
   modemMutex = xSemaphoreCreateMutex();
-  if (!modemMutex)
+  s_modemEvents = xEventGroupCreate();
+  if (!modemMutexReady())
   {
     Serial.println("[LTE] FATAL: failed to create modem mutex");
   }
   else
   {
+    xEventGroupSetBits(s_modemEvents, MODEM_AWAKE);
     Serial.println("[LTE] modemMutex initialised");
   }
 }
@@ -206,21 +214,37 @@ static void hardwareResetModem()
   vTaskDelay(pdMS_TO_TICKS(3000));
   lteInitialized = false;
   lteGprsConnected = false;
+  ++s_transportGeneration;
   giveModem();
 }
 
 void hardwareSleepModem()
 {
-  if (s_modemSleeping.exchange(true)) return;
+  if (!modemMutexReady() || modemIsSleeping()) return;
+  xEventGroupClearBits(s_modemEvents, MODEM_AWAKE);
+  s_modemSleeping.store(true);
   // Block new users first, then let the current transaction finish.
-  if (modemMutex) xSemaphoreTake(modemMutex, portMAX_DELAY);
+  xSemaphoreTake(modemMutex, portMAX_DELAY);
   Serial.println("[LTE] Putting modem to sleep...");
   wsSend("[LTE] Putting modem to sleep...");
   pinMode(MODEM_RESET_PIN, OUTPUT);
   digitalWrite(MODEM_RESET_PIN, LOW);
   lteInitialized = false;
   lteGprsConnected = false;
+  ++s_transportGeneration;
   giveModem();
+}
+
+void hardwareWakeModem()
+{
+  if (!modemIsSleeping()) return;
+  xSemaphoreTake(modemMutex, portMAX_DELAY);
+  Serial.println("[LTE] Battery recovered; releasing modem reset");
+  digitalWrite(MODEM_RESET_PIN, HIGH);
+  vTaskDelay(pdMS_TO_TICKS(3000));
+  s_modemSleeping.store(false);
+  giveModem();
+  xEventGroupSetBits(s_modemEvents, MODEM_AWAKE | MODEM_RECHECK);
 }
 
 // ============================================================
@@ -242,56 +266,46 @@ static void softResetDataConnection()
                            : "[LTE] Data connection still DOWN");
 }
 
-/** @brief Implements the task lteinit operation. */
-void taskLTEInit(void *)
+// Caller holds modemMutex. Start the MCU transport once and reinitialize the
+// modem after every hardware reset or failed initial network registration.
+static void initializeModemLocked()
 {
-  Serial.println("\n[LTE] Starting TinyGSM initialization...");
-  wsSend("\n[LTE] Starting TinyGSM initialization...");
-
-  if (!modemMutexReady())
+  static bool transportStarted = false;
+  if (!transportStarted)
   {
-    Serial.println("[LTE] FATAL: modemMutex not initialised — call modemMutexInit() in setup()");
-    wsSend("[LTE] FATAL: modemMutex not initialised");
-    vTaskDelete(nullptr);
-    return;
-  }
-
-  if (!takeModem(1000))
-  {
-    vTaskDelete(nullptr);
-    return;
-  }
-  pinMode(MODEM_RESET_PIN, OUTPUT);
-  digitalWrite(MODEM_RESET_PIN, HIGH);
-  vTaskDelay(pdMS_TO_TICKS(3000));
+    pinMode(MODEM_RESET_PIN, OUTPUT);
+    digitalWrite(MODEM_RESET_PIN, HIGH);
+    vTaskDelay(pdMS_TO_TICKS(3000));
 
 #if MODEM_TRANSPORT == MODEM_TRANSPORT_UART
-  SerialAT.setRxBufferSize(8192);
-  SerialAT.begin(MODEM_BAUD_RATE, SERIAL_8N1, MODEM_RX_PIN, MODEM_TX_PIN);
-  vTaskDelay(pdMS_TO_TICKS(300));
+    SerialAT.setRxBufferSize(8192);
+    SerialAT.begin(MODEM_BAUD_RATE, SERIAL_8N1, MODEM_RX_PIN, MODEM_TX_PIN);
+    vTaskDelay(pdMS_TO_TICKS(300));
 #else
-  Serial.println("[LTE] Starting EC200 USB host transport...");
-  if (!SerialAT.begin() || !SerialAT.waitForDevice(15000))
+    if (!SerialAT.begin())
+    {
+      Serial.println("[LTE] Could not start EC200 USB host transport");
+      return;
+    }
+#endif
+    transportStarted = true;
+  }
+
+#if MODEM_TRANSPORT == MODEM_TRANSPORT_USB
+  if (!SerialAT.waitForDevice(15000))
   {
-    Serial.println("[LTE] FATAL: EC200 USB AT interface not found");
-    wsSend("[LTE] FATAL: EC200 USB AT interface not found");
-    giveModem();
-    vTaskDelete(nullptr);
+    Serial.println("[LTE] EC200 USB AT interface not found");
     return;
   }
-  vTaskDelay(pdMS_TO_TICKS(500));
 #endif
 
   Serial.println("[LTE] Initializing modem...");
   wsSend("[LTE] Initializing modem...");
   if (!initEc200u())
   {
-    giveModem();
-    vTaskDelete(nullptr);
     return;
   }
 
-  lteInitialized = true;
   Serial.printf("[LTE] IMEI: %s\n", modem.getIMEI().c_str());
 
   Serial.println("[LTE] Waiting for network registration...");
@@ -299,11 +313,10 @@ void taskLTEInit(void *)
   if (!modem.waitForNetwork(60000L, true))
   {
     Serial.println("[LTE] FATAL: Network registration failed");
-    giveModem();
-    vTaskDelete(nullptr);
     return;
   }
 
+  lteInitialized = true;
   char msg[128];
   snprintf(msg, sizeof(msg), "[LTE] Operator: %s\n", modem.getOperator().c_str());
   Serial.printf(msg);
@@ -316,38 +329,48 @@ void taskLTEInit(void *)
   lteGprsConnected = modem.gprsConnect(lte_apn, "", "");
   Serial.println(lteGprsConnected ? "[LTE] Data connection active" : "[LTE] FATAL: Data connection failed");
   wsSend(lteGprsConnected ? "[LTE] Data connection active" : "[LTE] FATAL: Data connection failed");
-
-  giveModem();
-  vTaskDelete(nullptr);
 }
 
 /** @brief Implements the task ltestatus monitor operation. */
 void taskLTEStatusMonitor(void *)
 {
-  TickType_t wake = xTaskGetTickCount();
+  if (!modemMutexReady())
+  {
+    Serial.println("[LTE] Modem synchronization initialization failed");
+    vTaskDelete(nullptr);
+    return;
+  }
+  bool firstCheck = true;
 
   // Number of consecutive status ticks (one per minute) where data has been
   // disabled. When this hits the threshold, the modem is hardware-reset.
   static const uint8_t DATA_DOWN_THRESHOLD = 20; // 20 ticks * 60s = 20 min
   uint8_t dataDownStreak = 0;
+  bool wasRegistered = false;
 
   while (true)
   {
-    waitWhileModemSleeping();
-    vTaskDelayUntil(&wake, pdMS_TO_TICKS(60000));
+    if (!firstCheck)
+      xEventGroupWaitBits(s_modemEvents, MODEM_RECHECK, pdTRUE, pdTRUE, pdMS_TO_TICKS(60000));
+    firstCheck = false;
     waitWhileModemSleeping();
 
     if (otaIsModemExclusive()) { dataDownStreak = 0; continue; } // don't fight OTA
+    if (!takeModem(1000)) continue;
     if (!lteInitialized)
     {
       dataDownStreak = 0;
+      initializeModemLocked();
+      wasRegistered = lteInitialized;
+      giveModem();
       continue;
     }
-    if (!takeModem(1000))
-      continue;
 
     const bool networkConnected = modem.isNetworkConnected();
-    const bool gprsConnected    = modem.isGprsConnected();
+    const bool gprsConnected    = networkConnected && modem.isGprsConnected();
+    const bool registrationRecovered = networkConnected && !wasRegistered;
+    wasRegistered = networkConnected;
+    if (lteGprsConnected && !gprsConnected) ++s_transportGeneration;
     lteGprsConnected            = gprsConnected;
     const int   signal          = modem.getSignalQuality();
     const String operatorName   = modem.getOperator();
@@ -377,9 +400,10 @@ void taskLTEStatusMonitor(void *)
       }
 
       // Keep recovery under the mutex so shutdown waits for active I/O.
-      const bool doSoftReset = (dataDownStreak == 1 || dataDownStreak == 5 || dataDownStreak == 10);
-      if (doSoftReset && !modemIsSleeping())
+      const bool doSoftReset = registrationRecovered || dataDownStreak == 1 || dataDownStreak % 5 == 0;
+      if (networkConnected && doSoftReset && !modemIsSleeping())
       {
+        ++s_transportGeneration;
         softResetDataConnection();
         if (lteGprsConnected)
           dataDownStreak = 0;

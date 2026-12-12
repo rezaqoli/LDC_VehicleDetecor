@@ -41,7 +41,7 @@ static float readVoltage(int pin, float r1, float r2)
     sum += hal::adcReadMilliVolts(pin);
     hal::sleep_ms(0);
   }
-  float v_real  = (sum / (float)POWER_SAMPLE_AVG) * (r1 + r2) / r2 / 1000.0f;
+  float v_real  = (sum / (float)POWER_SAMPLE_AVG) * (r1 + r2) / r2 / 1000.0f * 1.09f;
   return v_real;
 }
 
@@ -158,6 +158,7 @@ void taskPowerMonitor(void *)
     TickType_t sampleStart = xTaskGetTickCount();
     const float battery = readVoltage(BATTERY_PIN, VOLTAGE_DIVIDER_R1, VOLTAGE_DIVIDER_R2);
     updateCpuFrequency(battery, startupMhz);
+    if (battery > BATTERY_OK_V && modemIsSleeping()) hardwareWakeModem();
 
     if (sampleStart - lastReport >= reportPeriod)
     {
